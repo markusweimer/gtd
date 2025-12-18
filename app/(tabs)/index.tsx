@@ -1,0 +1,187 @@
+import { useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  FlatList,
+  Alert,
+} from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { addToInbox, readItemsFromFolder } from '../../src/services/fileStorage';
+import { GTD_FOLDERS } from '../../src/constants/storage';
+import type { GTDInboxItem } from '../../src/types/gtd';
+
+/**
+ * Inbox Screen
+ * First step in GTD: capture everything
+ */
+export default function InboxScreen() {
+  const [inboxText, setInboxText] = useState('');
+  const [inboxItems, setInboxItems] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // Load inbox items when screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      loadInboxItems();
+    }, []),
+  );
+
+  const loadInboxItems = async () => {
+    try {
+      const items = await readItemsFromFolder(GTD_FOLDERS.INBOX);
+      setInboxItems(items);
+    } catch (error) {
+      console.error('Failed to load inbox items:', error);
+      Alert.alert('Error', 'Failed to load inbox items');
+    }
+  };
+
+  const handleAddToInbox = async () => {
+    if (!inboxText.trim()) {
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await addToInbox(inboxText.trim());
+      setInboxText('');
+      await loadInboxItems();
+      Alert.alert('Success', 'Added to inbox!');
+    } catch (error) {
+      console.error('Failed to add to inbox:', error);
+      Alert.alert('Error', 'Failed to add to inbox');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.inputContainer}>
+        <Text style={styles.label}>Capture your thoughts:</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="What's on your mind?"
+          value={inboxText}
+          onChangeText={setInboxText}
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+        />
+        <TouchableOpacity
+          style={[styles.button, isLoading && styles.buttonDisabled]}
+          onPress={handleAddToInbox}
+          disabled={isLoading || !inboxText.trim()}
+        >
+          <Text style={styles.buttonText}>
+            {isLoading ? 'Adding...' : 'Add to Inbox'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.listContainer}>
+        <Text style={styles.listTitle}>
+          Inbox Items ({inboxItems.length})
+        </Text>
+        {inboxItems.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateText}>
+              Your inbox is empty. {'\n'}
+              Great job! Keep capturing new items as they come up.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={inboxItems}
+            keyExtractor={item => item}
+            renderItem={({ item }) => (
+              <View style={styles.inboxItem}>
+                <Text style={styles.inboxItemText}>{item}</Text>
+              </View>
+            )}
+          />
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f5f5f5',
+  },
+  inputContainer: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+    color: '#333',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#ddd',
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 16,
+    backgroundColor: '#fafafa',
+    minHeight: 80,
+  },
+  button: {
+    backgroundColor: '#007AFF',
+    padding: 14,
+    borderRadius: 8,
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  buttonDisabled: {
+    backgroundColor: '#ccc',
+  },
+  buttonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  listContainer: {
+    flex: 1,
+    padding: 16,
+  },
+  listTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginBottom: 12,
+    color: '#333',
+  },
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  emptyStateText: {
+    fontSize: 16,
+    color: '#999',
+    textAlign: 'center',
+    lineHeight: 24,
+  },
+  inboxItem: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 8,
+    marginBottom: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#007AFF',
+  },
+  inboxItemText: {
+    fontSize: 15,
+    color: '#333',
+  },
+});
