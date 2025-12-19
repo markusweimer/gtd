@@ -7,13 +7,18 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-nati
 export default function MoreScreen() {
   const lists = [
     {
+      title: 'Contexts',
+      description: 'Manage task contexts (@home, @computer, etc.)',
+      icon: '🏷️',
+    },
+    {
       title: 'Waiting For',
-      description: 'Items delegated to others',
+      description: 'Tasks waiting on others (filtered view)',
       icon: '⏳',
     },
     {
       title: 'Someday/Maybe',
-      description: 'Future possibilities',
+      description: 'Future possibilities (filtered view)',
       icon: '💭',
     },
     {

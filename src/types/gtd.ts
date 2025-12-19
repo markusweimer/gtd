@@ -1,22 +1,20 @@
 /**
  * GTD (Getting Things Done) Domain Types
- * Based on David Allen's GTD methodology
+ * Hierarchical Task-based model
  */
 
 /**
- * GTD Item Types following the methodology
+ * Task Status
  */
-export enum GTDItemType {
-  INBOX = 'inbox',
-  NEXT_ACTION = 'next_action',
-  PROJECT = 'project',
-  WAITING_FOR = 'waiting_for',
-  SOMEDAY_MAYBE = 'someday_maybe',
-  REFERENCE = 'reference',
+export enum TaskStatus {
+  ACTIVE = 'active',
+  COMPLETED = 'completed',
+  ON_HOLD = 'on_hold',
+  CANCELLED = 'cancelled',
 }
 
 /**
- * GTD Contexts - where/how an action can be done
+ * GTD Contexts - where/how a task can be done
  * Examples: @home, @computer, @phone, @errands, @office
  */
 export interface GTDContext {
@@ -27,68 +25,54 @@ export interface GTDContext {
 }
 
 /**
- * GTD Project - an outcome requiring multiple actions
+ * GTD Task - the core hierarchical unit of work
+ * A Task can have child Tasks, creating a hierarchy
+ * Leaf tasks are actionable, parent tasks are goals/projects
  */
-export interface GTDProject {
+export interface GTDTask {
   id: string;
   title: string;
   description?: string;
-  nextActions: string[]; // IDs of next actions
-  status: 'active' | 'on_hold' | 'completed';
-  desiredOutcome?: string; // The vision for this project
-  createdAt: Date;
-  updatedAt: Date;
-  completedAt?: Date;
-  filePath: string; // Path to markdown file
-}
 
-/**
- * GTD Next Action - a concrete, physical action
- */
-export interface GTDNextAction {
-  id: string;
-  title: string;
-  description?: string;
-  context: string; // Context ID (e.g., "@computer")
-  projectId?: string; // Optional link to project
+  // Hierarchy
+  parentId?: string; // Parent task ID (null for root tasks)
+  childIds: string[]; // Child task IDs
+
+  // Context and organization
+  contexts: string[]; // Context IDs (e.g., ["@computer", "@home"])
+  tags?: string[]; // Optional tags for categorization
+
+  // Status and timing
+  status: TaskStatus;
   estimatedMinutes?: number; // Time estimate
   energyLevel?: 'high' | 'medium' | 'low'; // Required energy
-  status: 'active' | 'completed';
+
+  // Metadata
   createdAt: Date;
   updatedAt: Date;
   completedAt?: Date;
   filePath: string; // Path to markdown file
+
+  // GTD-specific fields
+  desiredOutcome?: string; // The vision for this task/project
+  isWaitingFor?: boolean; // Is this delegated/waiting on someone?
+  waitingForPerson?: string; // Who you're waiting for
+  isSomedayMaybe?: boolean; // Is this a someday/maybe item?
 }
 
 /**
- * GTD Waiting For - delegated items you're tracking
+ * GTD Inbox Item - uncategorized item awaiting processing
+ * These are NOT tasks yet - they need to be processed first
  */
-export interface GTDWaitingFor {
+export interface GTDInboxItem {
   id: string;
-  title: string;
-  description?: string;
-  person?: string; // Who you're waiting for
+  content: string;
   createdAt: Date;
-  updatedAt: Date;
-  resolvedAt?: Date;
   filePath: string;
 }
 
 /**
- * GTD Someday/Maybe - future possibilities
- */
-export interface GTDSomedayMaybe {
-  id: string;
-  title: string;
-  description?: string;
-  category?: string; // e.g., "travel", "learning", "hobbies"
-  createdAt: Date;
-  updatedAt: Date;
-  filePath: string;
-}
-
-/**
- * GTD Reference Material - supporting information
+ * GTD Reference Material - supporting information (not actionable)
  */
 export interface GTDReference {
   id: string;
@@ -101,43 +85,98 @@ export interface GTDReference {
 }
 
 /**
- * GTD Inbox Item - uncategorized item awaiting processing
- */
-export interface GTDInboxItem {
-  id: string;
-  content: string;
-  createdAt: Date;
-  filePath: string;
-}
-
-/**
- * Union type for all GTD items
- */
-export type GTDItem =
-  | GTDInboxItem
-  | GTDNextAction
-  | GTDProject
-  | GTDWaitingFor
-  | GTDSomedayMaybe
-  | GTDReference;
-
-/**
- * GTD List - a collection of items
- */
-export interface GTDList {
-  type: GTDItemType;
-  items: GTDItem[];
-  lastSync?: Date;
-}
-
-/**
  * GTD Weekly Review data
  */
 export interface GTDWeeklyReview {
   id: string;
   date: Date;
   notes: string;
-  completedProjects: string[];
-  newProjects: string[];
+  completedTasks: string[]; // IDs of completed tasks
+  newTasks: string[]; // IDs of newly created tasks
   filePath: string;
+}
+
+/**
+ * Helper type for filtering tasks
+ */
+export interface TaskFilter {
+  status?: TaskStatus[];
+  contexts?: string[];
+  hasChildren?: boolean; // true = projects, false = leaf tasks
+  isWaitingFor?: boolean;
+  isSomedayMaybe?: boolean;
+  energyLevel?: ('high' | 'medium' | 'low')[];
+}
+
+/**
+ * Helper functions for working with task hierarchies
+ */
+
+/**
+ * Check if a task is a project (has children)
+ */
+export function isProject(task: GTDTask): boolean {
+  return task.childIds.length > 0;
+}
+
+/**
+ * Check if a task is a leaf task (actionable)
+ */
+export function isActionable(task: GTDTask): boolean {
+  return (
+    task.childIds.length === 0 &&
+    task.status === TaskStatus.ACTIVE &&
+    !task.isWaitingFor &&
+    !task.isSomedayMaybe
+  );
+}
+
+/**
+ * Check if a task is a next action (actionable + has context)
+ */
+export function isNextAction(task: GTDTask): boolean {
+  return isActionable(task) && task.contexts.length > 0;
+}
+
+/**
+ * Get all ancestor IDs of a task (parent, grandparent, etc.)
+ */
+export function getAncestorIds(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): string[] {
+  const ancestors: string[] = [];
+  let current = task;
+
+  while (current.parentId) {
+    const parent = allTasks.get(current.parentId);
+    if (!parent) break;
+    ancestors.push(parent.id);
+    current = parent;
+  }
+
+  return ancestors;
+}
+
+/**
+ * Get all descendant IDs of a task (children, grandchildren, etc.)
+ */
+export function getDescendantIds(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): string[] {
+  const descendants: string[] = [];
+
+  function collectDescendants(taskId: string) {
+    const t = allTasks.get(taskId);
+    if (!t) return;
+
+    for (const childId of t.childIds) {
+      descendants.push(childId);
+      collectDescendants(childId);
+    }
+  }
+
+  collectDescendants(task.id);
+  return descendants;
 }

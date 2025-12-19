@@ -4,15 +4,12 @@
 
 /**
  * GTD folder structure in the file system
- * This follows the GTD methodology organization
+ * With hierarchical tasks, we simplify to: inbox, tasks, reference, reviews
  */
 export const GTD_FOLDERS = {
   ROOT: 'gtd',
   INBOX: 'gtd/inbox',
-  NEXT_ACTIONS: 'gtd/next-actions',
-  PROJECTS: 'gtd/projects',
-  WAITING_FOR: 'gtd/waiting-for',
-  SOMEDAY_MAYBE: 'gtd/someday-maybe',
+  TASKS: 'gtd/tasks', // All tasks (hierarchy stored in metadata)
   REFERENCE: 'gtd/reference',
   REVIEWS: 'gtd/reviews',
 } as const;

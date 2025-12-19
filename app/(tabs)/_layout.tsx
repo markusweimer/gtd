@@ -21,19 +21,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="next-actions"
+        name="tasks"
         options={{
-          title: 'Next Actions',
-          tabBarLabel: 'Actions',
-          headerTitle: 'Next Actions',
-        }}
-      />
-      <Tabs.Screen
-        name="projects"
-        options={{
-          title: 'Projects',
-          tabBarLabel: 'Projects',
-          headerTitle: 'Projects',
+          title: 'Tasks',
+          tabBarLabel: 'Tasks',
+          headerTitle: 'All Tasks',
         }}
       />
       <Tabs.Screen

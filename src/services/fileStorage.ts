@@ -15,13 +15,8 @@ import {
   deleteAsync,
 } from 'expo-file-system/legacy';
 import { GTD_FOLDERS, FILE_EXTENSIONS } from '../constants/storage';
-import type {
-  GTDInboxItem,
-  GTDNextAction,
-  GTDProject,
-  GTDWaitingFor,
-  GTDSomedayMaybe,
-} from '../types/gtd';
+import type { GTDInboxItem, GTDTask } from '../types/gtd';
+import { TaskStatus } from '../types/gtd';
 
 /**
  * Get the base directory for GTD files
@@ -66,12 +61,16 @@ This folder contains your Getting Things Done (GTD) system data.
 ## Folder Structure
 
 - **inbox/** - Uncategorized items awaiting processing
-- **next-actions/** - Concrete actions organized by context
-- **projects/** - Multi-step outcomes
-- **waiting-for/** - Delegated items you're tracking
-- **someday-maybe/** - Future possibilities
+- **tasks/** - All tasks in a hierarchical structure
 - **reference/** - Supporting information
 - **reviews/** - Weekly review notes
+
+## Task Hierarchy
+
+Tasks are organized hierarchically:
+- **Root tasks** - Top-level goals or projects
+- **Child tasks** - Sub-tasks that belong to a parent
+- **Leaf tasks** - Actionable tasks with no children
 
 All data is stored in plain markdown files for maximum portability.
 `,
@@ -106,6 +105,11 @@ const createFrontmatter = (data: Record<string, unknown>): string => {
       lines.push(`${key}: ${value.toISOString()}`);
     } else if (typeof value === 'string') {
       lines.push(`${key}: "${value}"`);
+    } else if (Array.isArray(value)) {
+      lines.push(`${key}: ${JSON.stringify(value)}`);
+    } else if (value === null || value === undefined) {
+      // Skip null/undefined values
+      continue;
     } else {
       lines.push(`${key}: ${JSON.stringify(value)}`);
     }
@@ -131,12 +135,20 @@ const parseFrontmatter = (
   const metadata: Record<string, unknown> = {};
 
   frontmatterStr.split('\n').forEach(line => {
-    const [key, ...valueParts] = line.split(':');
-    if (key && valueParts.length > 0) {
-      const value = valueParts.join(':').trim();
-      // Remove quotes if present
-      const cleanValue = value.replace(/^"(.*)"$/, '$1');
-      metadata[key.trim()] = cleanValue;
+    const colonIndex = line.indexOf(':');
+    if (colonIndex === -1) return;
+
+    const key = line.substring(0, colonIndex).trim();
+    const value = line.substring(colonIndex + 1).trim();
+
+    if (!key) return;
+
+    // Try to parse as JSON
+    try {
+      metadata[key] = JSON.parse(value);
+    } catch {
+      // If not valid JSON, treat as string and remove quotes
+      metadata[key] = value.replace(/^"(.*)"$/, '$1');
     }
   });
 
@@ -160,7 +172,7 @@ export const addToInbox = async (content: string): Promise<GTDInboxItem> => {
   const frontmatter = createFrontmatter({
     id,
     type: 'inbox',
-    createdAt,
+    createdAt: createdAt.toISOString(),
   });
 
   const fileContent = `${frontmatter}\n\n${content}`;
@@ -172,6 +184,75 @@ export const addToInbox = async (content: string): Promise<GTDInboxItem> => {
     createdAt,
     filePath,
   };
+};
+
+/**
+ * Create a new task
+ */
+export const createTask = async (
+  title: string,
+  options?: {
+    description?: string;
+    parentId?: string;
+    contexts?: string[];
+    tags?: string[];
+    estimatedMinutes?: number;
+    energyLevel?: 'high' | 'medium' | 'low';
+    desiredOutcome?: string;
+  },
+): Promise<GTDTask> => {
+  const baseDir = documentDirectory;
+  if (!baseDir) {
+    throw new Error('Document directory not available');
+  }
+
+  const id = generateId();
+  const now = new Date();
+  const filename = `task-${id}${FILE_EXTENSIONS.MARKDOWN}`;
+  const filePath = `${baseDir}${GTD_FOLDERS.TASKS}/${filename}`;
+
+  const task: GTDTask = {
+    id,
+    title,
+    description: options?.description,
+    parentId: options?.parentId,
+    childIds: [],
+    contexts: options?.contexts || [],
+    tags: options?.tags,
+    status: TaskStatus.ACTIVE,
+    estimatedMinutes: options?.estimatedMinutes,
+    energyLevel: options?.energyLevel,
+    createdAt: now,
+    updatedAt: now,
+    filePath,
+    desiredOutcome: options?.desiredOutcome,
+  };
+
+  const frontmatter = createFrontmatter({
+    id: task.id,
+    parentId: task.parentId,
+    childIds: task.childIds,
+    contexts: task.contexts,
+    tags: task.tags,
+    status: task.status,
+    estimatedMinutes: task.estimatedMinutes,
+    energyLevel: task.energyLevel,
+    createdAt: task.createdAt.toISOString(),
+    updatedAt: task.updatedAt.toISOString(),
+  });
+
+  let body = `# ${title}\n\n`;
+  if (options?.description) {
+    body += `${options.description}\n\n`;
+  }
+  if (options?.desiredOutcome) {
+    body += `## Desired Outcome\n\n${options.desiredOutcome}\n\n`;
+  }
+
+  const fileContent = `${frontmatter}\n${body}`;
+  await writeAsStringAsync(filePath, fileContent);
+
+  return task;
 };
 
 /**
@@ -202,6 +283,67 @@ export const readItemsFromFolder = async (
 export const readFile = async (filePath: string): Promise<string> => {
   const content = await readAsStringAsync(filePath);
   return content;
+};
+
+/**
+ * Read all tasks from the tasks folder
+ */
+export const readAllTasks = async (): Promise<GTDTask[]> => {
+  const files = await readItemsFromFolder(GTD_FOLDERS.TASKS);
+  const tasks: GTDTask[] = [];
+
+  for (const filename of files) {
+    try {
+      const baseDir = documentDirectory;
+      if (!baseDir) continue;
+
+      const filePath = `${baseDir}${GTD_FOLDERS.TASKS}/${filename}`;
+      const content = await readFile(filePath);
+      const { metadata, body } = parseFrontmatter(content);
+
+      // Extract title from body or use filename
+      const titleMatch = body.match(/^#\s+(.+)$/m);
+      const title = titleMatch
+        ? titleMatch[1]
+        : filename
+            .replace(FILE_EXTENSIONS.MARKDOWN, '')
+            .replace(/^task-\d+-[a-z0-9]+-/, '');
+
+      // Parse task from metadata
+      const task: GTDTask = {
+        id: metadata.id as string,
+        title,
+        description: metadata.description as string | undefined,
+        parentId: metadata.parentId as string | undefined,
+        childIds: (metadata.childIds as string[]) || [],
+        contexts: (metadata.contexts as string[]) || [],
+        tags: metadata.tags as string[] | undefined,
+        status: (metadata.status as TaskStatus) || TaskStatus.ACTIVE,
+        estimatedMinutes: metadata.estimatedMinutes as number | undefined,
+        energyLevel: metadata.energyLevel as
+          | 'high'
+          | 'medium'
+          | 'low'
+          | undefined,
+        createdAt: new Date(metadata.createdAt as string),
+        updatedAt: new Date(metadata.updatedAt as string),
+        completedAt: metadata.completedAt
+          ? new Date(metadata.completedAt as string)
+          : undefined,
+        filePath,
+        desiredOutcome: metadata.desiredOutcome as string | undefined,
+        isWaitingFor: metadata.isWaitingFor as boolean | undefined,
+        waitingForPerson: metadata.waitingForPerson as string | undefined,
+        isSomedayMaybe: metadata.isSomedayMaybe as boolean | undefined,
+      };
+
+      tasks.push(task);
+    } catch (error) {
+      console.error(`Failed to read task from ${filename}:`, error);
+    }
+  }
+
+  return tasks;
 };
 
 /**
