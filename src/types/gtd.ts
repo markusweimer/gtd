@@ -63,19 +63,6 @@ export interface GTDInboxItem {
 }
 
 /**
- * GTD Reference Material - supporting information (not actionable)
- */
-export interface GTDReference {
-  id: string;
-  title: string;
-  content: string;
-  tags: string[];
-  createdAt: Date;
-  updatedAt: Date;
-  filePath: string;
-}
-
-/**
  * GTD Weekly Review data
  */
 export interface GTDWeeklyReview {
