@@ -213,7 +213,6 @@ export const createTask = async (
     title,
     description: options?.description,
     parentId: options?.parentId,
-    childIds: [],
     contexts: options?.contexts || [],
     tags: options?.tags,
     status: TaskStatus.ACTIVE,
@@ -225,7 +224,6 @@ export const createTask = async (
   const frontmatter = createFrontmatter({
     id: task.id,
     parentId: task.parentId,
-    childIds: task.childIds,
     contexts: task.contexts,
     tags: task.tags,
     status: task.status,
@@ -304,7 +302,6 @@ export const readAllTasks = async (): Promise<GTDTask[]> => {
         title,
         description: metadata.description as string | undefined,
         parentId: metadata.parentId as string | undefined,
-        childIds: (metadata.childIds as string[]) || [],
         contexts: (metadata.contexts as string[]) || [],
         tags: metadata.tags as string[] | undefined,
         status: (metadata.status as TaskStatus) || TaskStatus.ACTIVE,

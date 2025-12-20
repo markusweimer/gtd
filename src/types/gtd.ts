@@ -36,7 +36,6 @@ export interface GTDTask {
 
   // Hierarchy
   parentId?: string; // Parent task ID (null for root tasks)
-  childIds: string[]; // Child task IDs
 
   // Context and organization
   contexts: string[]; // Context IDs (e.g., ["@computer", "@home"])
@@ -103,23 +102,40 @@ export interface TaskFilter {
 
 /**
  * Check if a task is a project (has children)
+ * Requires passing all tasks to check for children
  */
-export function isProject(task: GTDTask): boolean {
-  return task.childIds.length > 0;
+export function isProject(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): boolean {
+  // A task is a project if any other task has this task as its parent
+  for (const t of allTasks.values()) {
+    if (t.parentId === task.id) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
  * Check if a task is a leaf task (actionable)
+ * Requires passing all tasks to check for children
  */
-export function isActionable(task: GTDTask): boolean {
-  return task.childIds.length === 0 && task.status === TaskStatus.ACTIVE;
+export function isActionable(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): boolean {
+  return !isProject(task, allTasks) && task.status === TaskStatus.ACTIVE;
 }
 
 /**
  * Check if a task is a next action (actionable + has context)
  */
-export function isNextAction(task: GTDTask): boolean {
-  return isActionable(task) && task.contexts.length > 0;
+export function isNextAction(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): boolean {
+  return isActionable(task, allTasks) && task.contexts.length > 0;
 }
 
 /**
@@ -152,15 +168,31 @@ export function getDescendantIds(
   const descendants: string[] = [];
 
   function collectDescendants(taskId: string) {
-    const t = allTasks.get(taskId);
-    if (!t) return;
-
-    for (const childId of t.childIds) {
-      descendants.push(childId);
-      collectDescendants(childId);
+    // Find all tasks that have this task as their parent
+    for (const [id, t] of allTasks.entries()) {
+      if (t.parentId === taskId) {
+        descendants.push(id);
+        collectDescendants(id);
+      }
     }
   }
 
   collectDescendants(task.id);
   return descendants;
+}
+
+/**
+ * Get direct children IDs of a task
+ */
+export function getChildIds(
+  task: GTDTask,
+  allTasks: Map<string, GTDTask>,
+): string[] {
+  const children: string[] = [];
+  for (const [id, t] of allTasks.entries()) {
+    if (t.parentId === task.id) {
+      children.push(id);
+    }
+  }
+  return children;
 }

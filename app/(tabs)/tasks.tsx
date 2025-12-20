@@ -1,9 +1,9 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { readAllTasks } from '../../src/services/fileStorage';
 import type { GTDTask } from '../../src/types/gtd';
-import { isProject, isNextAction } from '../../src/types/gtd';
+import { isProject, isNextAction, getChildIds } from '../../src/types/gtd';
 
 /**
  * Tasks Screen
@@ -28,15 +28,22 @@ export default function TasksScreen() {
     }
   };
 
+  // Create a Map for efficient lookups
+  const tasksMap = useMemo(() => {
+    const map = new Map<string, GTDTask>();
+    tasks.forEach(task => map.set(task.id, task));
+    return map;
+  }, [tasks]);
+
   const filteredTasks = tasks.filter(task => {
-    if (filter === 'projects') return isProject(task);
-    if (filter === 'actions') return isNextAction(task);
+    if (filter === 'projects') return isProject(task, tasksMap);
+    if (filter === 'actions') return isNextAction(task, tasksMap);
     return true;
   });
 
   const renderTask = ({ item }: { item: GTDTask }) => {
-    const taskIsProject = isProject(item);
-    const taskIsAction = isNextAction(item);
+    const taskIsProject = isProject(item, tasksMap);
+    const taskIsAction = isNextAction(item, tasksMap);
 
     return (
       <TouchableOpacity style={styles.taskItem}>
@@ -61,8 +68,8 @@ export default function TasksScreen() {
         )}
         {taskIsProject && (
           <Text style={styles.taskMeta}>
-            {item.childIds.length} subtask
-            {item.childIds.length !== 1 ? 's' : ''}
+            {getChildIds(item, tasksMap).length} subtask
+            {getChildIds(item, tasksMap).length !== 1 ? 's' : ''}
           </Text>
         )}
       </TouchableOpacity>
@@ -98,7 +105,7 @@ export default function TasksScreen() {
               filter === 'projects' && styles.filterButtonTextActive,
             ]}
           >
-            Projects ({tasks.filter(isProject).length})
+            Projects ({tasks.filter(t => isProject(t, tasksMap)).length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -114,7 +121,7 @@ export default function TasksScreen() {
               filter === 'actions' && styles.filterButtonTextActive,
             ]}
           >
-            Actions ({tasks.filter(isNextAction).length})
+            Actions ({tasks.filter(t => isNextAction(t, tasksMap)).length})
           </Text>
         </TouchableOpacity>
       </View>
