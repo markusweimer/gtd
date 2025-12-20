@@ -117,17 +117,26 @@ export function isNextAction(
 
 /**
  * Get all ancestor IDs of a task (parent, grandparent, etc.)
+ * Handles circular references by stopping when a cycle is detected
  */
 export function getAncestorIds(
   task: GTDTask,
   allTasks: Map<TaskId, GTDTask>,
 ): TaskId[] {
   const ancestors: TaskId[] = [];
+  const visited = new Set<TaskId>();
   let current = task;
 
   while (current.parentId) {
+    // Detect circular reference
+    if (visited.has(current.parentId)) {
+      break;
+    }
+
     const parent = allTasks.get(current.parentId);
     if (!parent) break;
+
+    visited.add(current.id);
     ancestors.push(parent.id);
     current = parent;
   }
