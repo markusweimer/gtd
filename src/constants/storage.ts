@@ -4,12 +4,11 @@
 
 /**
  * GTD folder structure in the file system
- * With hierarchical tasks, we simplify to: inbox, tasks, reference, reviews
+ * Inbox items are now tasks with a special parent ID, stored in the tasks folder
  */
 export const GTD_FOLDERS = {
   ROOT: 'gtd',
-  INBOX: 'gtd/inbox',
-  TASKS: 'gtd/tasks', // All tasks (hierarchy stored in metadata)
+  TASKS: 'gtd/tasks', // All tasks including inbox items (hierarchy stored in metadata)
   REFERENCE: 'gtd/reference',
   REVIEWS: 'gtd/reviews',
 } as const;

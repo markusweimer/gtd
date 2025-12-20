@@ -15,8 +15,8 @@ import {
   deleteAsync,
 } from 'expo-file-system/legacy';
 import { GTD_FOLDERS, FILE_EXTENSIONS } from '../constants/storage';
-import type { GTDInboxItem, GTDTask } from '../types/gtd';
-import { TaskStatus } from '../types/gtd';
+import type { GTDTask } from '../types/gtd';
+import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
 
 /**
  * Get the base directory for GTD files
@@ -60,14 +60,14 @@ This folder contains your Getting Things Done (GTD) system data.
 
 ## Folder Structure
 
-- **inbox/** - Uncategorized items awaiting processing
-- **tasks/** - All tasks in a hierarchical structure
+- **tasks/** - All tasks including inbox items (hierarchy stored in metadata)
 - **reference/** - Supporting information
 - **reviews/** - Weekly review notes
 
 ## Task Hierarchy
 
 Tasks are organized hierarchically:
+- **Inbox items** - Tasks with special parent ID awaiting processing
 - **Root tasks** - Top-level goals or projects
 - **Child tasks** - Sub-tasks that belong to a parent
 - **Leaf tasks** - Actionable tasks with no children
@@ -157,33 +157,12 @@ const parseFrontmatter = (
 
 /**
  * Add an item to the inbox
+ * Creates a task with the special INBOX_PARENT_ID
  */
-export const addToInbox = async (content: string): Promise<GTDInboxItem> => {
-  const baseDir = documentDirectory;
-  if (!baseDir) {
-    throw new Error('Document directory not available');
-  }
-
-  const id = generateId();
-  const createdAt = new Date();
-  const filename = `inbox-${id}${FILE_EXTENSIONS.MARKDOWN}`;
-  const filePath = `${baseDir}${GTD_FOLDERS.INBOX}/${filename}`;
-
-  const frontmatter = createFrontmatter({
-    id,
-    type: 'inbox',
-    createdAt: createdAt.toISOString(),
+export const addToInbox = async (title: string): Promise<GTDTask> => {
+  return createTask(title, {
+    parentId: INBOX_PARENT_ID,
   });
-
-  const fileContent = `${frontmatter}\n\n${content}`;
-  await writeAsStringAsync(filePath, fileContent);
-
-  return {
-    id,
-    content,
-    createdAt,
-    filePath,
-  };
 };
 
 /**
@@ -320,6 +299,15 @@ export const readAllTasks = async (): Promise<GTDTask[]> => {
   }
 
   return tasks;
+};
+
+/**
+ * Read all inbox items
+ * Returns tasks with INBOX_PARENT_ID
+ */
+export const readInboxItems = async (): Promise<GTDTask[]> => {
+  const allTasks = await readAllTasks();
+  return allTasks.filter(task => task.parentId === INBOX_PARENT_ID);
 };
 
 /**

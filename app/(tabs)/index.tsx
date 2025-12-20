@@ -9,9 +9,8 @@ import {
   Alert,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { addToInbox, readItemsFromFolder } from '../../src/services/fileStorage';
-import { GTD_FOLDERS } from '../../src/constants/storage';
-import type { GTDInboxItem } from '../../src/types/gtd';
+import { addToInbox, readInboxItems } from '../../src/services/fileStorage';
+import type { GTDTask } from '../../src/types/gtd';
 
 /**
  * Inbox Screen
@@ -19,7 +18,7 @@ import type { GTDInboxItem } from '../../src/types/gtd';
  */
 export default function InboxScreen() {
   const [inboxText, setInboxText] = useState('');
-  const [inboxItems, setInboxItems] = useState<string[]>([]);
+  const [inboxItems, setInboxItems] = useState<GTDTask[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   // Load inbox items when screen is focused
@@ -31,7 +30,7 @@ export default function InboxScreen() {
 
   const loadInboxItems = async () => {
     try {
-      const items = await readItemsFromFolder(GTD_FOLDERS.INBOX);
+      const items = await readInboxItems();
       setInboxItems(items);
     } catch (error) {
       console.error('Failed to load inbox items:', error);
@@ -96,10 +95,15 @@ export default function InboxScreen() {
         ) : (
           <FlatList
             data={inboxItems}
-            keyExtractor={item => item}
+            keyExtractor={item => item.id}
             renderItem={({ item }) => (
               <View style={styles.inboxItem}>
-                <Text style={styles.inboxItemText}>{item}</Text>
+                <Text style={styles.inboxItemTitle}>{item.title}</Text>
+                {item.description && (
+                  <Text style={styles.inboxItemDescription} numberOfLines={2}>
+                    {item.description}
+                  </Text>
+                )}
               </View>
             )}
           />
@@ -180,8 +184,15 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: '#007AFF',
   },
-  inboxItemText: {
-    fontSize: 15,
+  inboxItemTitle: {
+    fontSize: 17,
+    fontWeight: '600',
     color: '#333',
+    marginBottom: 4,
+  },
+  inboxItemDescription: {
+    fontSize: 15,
+    color: '#666',
+    lineHeight: 20,
   },
 });

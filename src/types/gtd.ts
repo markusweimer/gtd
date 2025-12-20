@@ -52,15 +52,10 @@ export interface GTDTask {
 }
 
 /**
- * GTD Inbox Item - uncategorized item awaiting processing
- * These are NOT tasks yet - they need to be processed first
+ * Special parent ID for inbox items
+ * Tasks with this parentId are inbox items awaiting processing
  */
-export interface GTDInboxItem {
-  id: string;
-  content: string;
-  createdAt: Date;
-  filePath: string;
-}
+export const INBOX_PARENT_ID = '__INBOX__';
 
 /**
  * Helper type for filtering tasks
@@ -170,4 +165,11 @@ export function getChildIds(
     }
   }
   return children;
+}
+
+/**
+ * Check if a task is an inbox item
+ */
+export function isInboxItem(task: GTDTask): boolean {
+  return task.parentId === INBOX_PARENT_ID;
 }
