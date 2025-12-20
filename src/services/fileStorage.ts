@@ -196,8 +196,6 @@ export const createTask = async (
     parentId?: string;
     contexts?: string[];
     tags?: string[];
-    estimatedMinutes?: number;
-    energyLevel?: 'high' | 'medium' | 'low';
     desiredOutcome?: string;
   },
 ): Promise<GTDTask> => {
@@ -220,8 +218,6 @@ export const createTask = async (
     contexts: options?.contexts || [],
     tags: options?.tags,
     status: TaskStatus.ACTIVE,
-    estimatedMinutes: options?.estimatedMinutes,
-    energyLevel: options?.energyLevel,
     createdAt: now,
     updatedAt: now,
     filePath,
@@ -235,8 +231,6 @@ export const createTask = async (
     contexts: task.contexts,
     tags: task.tags,
     status: task.status,
-    estimatedMinutes: task.estimatedMinutes,
-    energyLevel: task.energyLevel,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
   });
@@ -319,12 +313,6 @@ export const readAllTasks = async (): Promise<GTDTask[]> => {
         contexts: (metadata.contexts as string[]) || [],
         tags: metadata.tags as string[] | undefined,
         status: (metadata.status as TaskStatus) || TaskStatus.ACTIVE,
-        estimatedMinutes: metadata.estimatedMinutes as number | undefined,
-        energyLevel: metadata.energyLevel as
-          | 'high'
-          | 'medium'
-          | 'low'
-          | undefined,
         createdAt: new Date(metadata.createdAt as string),
         updatedAt: new Date(metadata.updatedAt as string),
         completedAt: metadata.completedAt

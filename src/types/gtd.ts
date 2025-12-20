@@ -42,10 +42,8 @@ export interface GTDTask {
   contexts: string[]; // Context IDs (e.g., ["@computer", "@home"])
   tags?: string[]; // Optional tags for categorization
 
-  // Status and timing
+  // Status
   status: TaskStatus;
-  estimatedMinutes?: number; // Time estimate
-  energyLevel?: 'high' | 'medium' | 'low'; // Required energy
 
   // Metadata
   createdAt: Date;
@@ -105,7 +103,6 @@ export interface TaskFilter {
   hasChildren?: boolean; // true = projects, false = leaf tasks
   isWaitingFor?: boolean;
   isSomedayMaybe?: boolean;
-  energyLevel?: ('high' | 'medium' | 'low')[];
 }
 
 /**
