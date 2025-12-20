@@ -4,6 +4,13 @@
  */
 
 /**
+ * Type aliases for IDs
+ * These provide documentation while keeping runtime simplicity
+ */
+export type TaskId = string;
+export type ContextId = string;
+
+/**
  * Task Status
  */
 export enum TaskStatus {
@@ -18,7 +25,7 @@ export enum TaskStatus {
  * Examples: @home, @computer, @phone, @errands, @office
  */
 export interface GTDContext {
-  id: string;
+  id: ContextId;
   name: string; // e.g., "computer", "home", "calls"
   icon?: string; // Optional icon for UI
   createdAt: Date;
@@ -30,15 +37,15 @@ export interface GTDContext {
  * Leaf tasks are actionable, parent tasks are goals/projects
  */
 export interface GTDTask {
-  id: string;
+  id: TaskId;
   title: string;
   description?: string;
 
   // Hierarchy
-  parentId?: string; // Parent task ID (null for root tasks)
+  parentId?: TaskId; // Parent task ID (null for root tasks)
 
   // Context and organization
-  contexts: string[]; // Context IDs (e.g., ["@computer", "@home"])
+  contexts: ContextId[]; // Context IDs (e.g., ["@computer", "@home"])
   tags?: string[]; // Optional tags for categorization
 
   // Status
@@ -55,14 +62,14 @@ export interface GTDTask {
  * Special parent ID for inbox items
  * Tasks with this parentId are inbox items awaiting processing
  */
-export const INBOX_PARENT_ID = '__INBOX__';
+export const INBOX_PARENT_ID: TaskId = '__INBOX__';
 
 /**
  * Helper type for filtering tasks
  */
 export interface TaskFilter {
   status?: TaskStatus[];
-  contexts?: string[];
+  contexts?: ContextId[];
   hasChildren?: boolean; // true = projects, false = leaf tasks
 }
 
@@ -76,7 +83,7 @@ export interface TaskFilter {
  */
 export function isProject(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
+  allTasks: Map<TaskId, GTDTask>,
 ): boolean {
   // A task is a project if any other task has this task as its parent
   for (const t of allTasks.values()) {
@@ -93,7 +100,7 @@ export function isProject(
  */
 export function isActionable(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
+  allTasks: Map<TaskId, GTDTask>,
 ): boolean {
   return !isProject(task, allTasks) && task.status === TaskStatus.ACTIVE;
 }
@@ -103,7 +110,7 @@ export function isActionable(
  */
 export function isNextAction(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
+  allTasks: Map<TaskId, GTDTask>,
 ): boolean {
   return isActionable(task, allTasks) && task.contexts.length > 0;
 }
@@ -113,9 +120,9 @@ export function isNextAction(
  */
 export function getAncestorIds(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
-): string[] {
-  const ancestors: string[] = [];
+  allTasks: Map<TaskId, GTDTask>,
+): TaskId[] {
+  const ancestors: TaskId[] = [];
   let current = task;
 
   while (current.parentId) {
@@ -133,11 +140,11 @@ export function getAncestorIds(
  */
 export function getDescendantIds(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
-): string[] {
-  const descendants: string[] = [];
+  allTasks: Map<TaskId, GTDTask>,
+): TaskId[] {
+  const descendants: TaskId[] = [];
 
-  function collectDescendants(taskId: string) {
+  function collectDescendants(taskId: TaskId) {
     // Find all tasks that have this task as their parent
     for (const [id, t] of allTasks.entries()) {
       if (t.parentId === taskId) {
@@ -156,9 +163,9 @@ export function getDescendantIds(
  */
 export function getChildIds(
   task: GTDTask,
-  allTasks: Map<string, GTDTask>,
-): string[] {
-  const children: string[] = [];
+  allTasks: Map<TaskId, GTDTask>,
+): TaskId[] {
+  const children: TaskId[] = [];
   for (const [id, t] of allTasks.entries()) {
     if (t.parentId === task.id) {
       children.push(id);

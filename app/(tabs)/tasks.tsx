@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { readAllTasks } from '../../src/services/fileStorage';
-import type { GTDTask } from '../../src/types/gtd';
+import type { GTDTask, TaskId } from '../../src/types/gtd';
 import { isProject, isNextAction, getChildIds } from '../../src/types/gtd';
 
 /**
@@ -30,7 +30,7 @@ export default function TasksScreen() {
 
   // Create a Map for efficient lookups
   const tasksMap = useMemo(() => {
-    const map = new Map<string, GTDTask>();
+    const map = new Map<TaskId, GTDTask>();
     tasks.forEach(task => map.set(task.id, task));
     return map;
   }, [tasks]);
