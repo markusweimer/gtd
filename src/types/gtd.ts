@@ -50,12 +50,6 @@ export interface GTDTask {
   updatedAt: Date;
   completedAt?: Date;
   filePath: string; // Path to markdown file
-
-  // GTD-specific fields
-  desiredOutcome?: string; // The vision for this task/project
-  isWaitingFor?: boolean; // Is this delegated/waiting on someone?
-  waitingForPerson?: string; // Who you're waiting for
-  isSomedayMaybe?: boolean; // Is this a someday/maybe item?
 }
 
 /**
@@ -101,8 +95,6 @@ export interface TaskFilter {
   status?: TaskStatus[];
   contexts?: string[];
   hasChildren?: boolean; // true = projects, false = leaf tasks
-  isWaitingFor?: boolean;
-  isSomedayMaybe?: boolean;
 }
 
 /**
@@ -120,12 +112,7 @@ export function isProject(task: GTDTask): boolean {
  * Check if a task is a leaf task (actionable)
  */
 export function isActionable(task: GTDTask): boolean {
-  return (
-    task.childIds.length === 0 &&
-    task.status === TaskStatus.ACTIVE &&
-    !task.isWaitingFor &&
-    !task.isSomedayMaybe
-  );
+  return task.childIds.length === 0 && task.status === TaskStatus.ACTIVE;
 }
 
 /**

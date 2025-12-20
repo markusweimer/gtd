@@ -196,7 +196,6 @@ export const createTask = async (
     parentId?: string;
     contexts?: string[];
     tags?: string[];
-    desiredOutcome?: string;
   },
 ): Promise<GTDTask> => {
   const baseDir = documentDirectory;
@@ -221,7 +220,6 @@ export const createTask = async (
     createdAt: now,
     updatedAt: now,
     filePath,
-    desiredOutcome: options?.desiredOutcome,
   };
 
   const frontmatter = createFrontmatter({
@@ -238,9 +236,6 @@ export const createTask = async (
   let body = `# ${title}\n\n`;
   if (options?.description) {
     body += `${options.description}\n\n`;
-  }
-  if (options?.desiredOutcome) {
-    body += `## Desired Outcome\n\n${options.desiredOutcome}\n\n`;
   }
 
   const fileContent = `${frontmatter}\n${body}`;
@@ -319,10 +314,6 @@ export const readAllTasks = async (): Promise<GTDTask[]> => {
           ? new Date(metadata.completedAt as string)
           : undefined,
         filePath,
-        desiredOutcome: metadata.desiredOutcome as string | undefined,
-        isWaitingFor: metadata.isWaitingFor as boolean | undefined,
-        waitingForPerson: metadata.waitingForPerson as string | undefined,
-        isSomedayMaybe: metadata.isSomedayMaybe as boolean | undefined,
       };
 
       tasks.push(task);
