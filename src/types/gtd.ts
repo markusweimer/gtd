@@ -63,18 +63,6 @@ export interface GTDInboxItem {
 }
 
 /**
- * GTD Weekly Review data
- */
-export interface GTDWeeklyReview {
-  id: string;
-  date: Date;
-  notes: string;
-  completedTasks: string[]; // IDs of completed tasks
-  newTasks: string[]; // IDs of newly created tasks
-  filePath: string;
-}
-
-/**
  * Helper type for filtering tasks
  */
 export interface TaskFilter {
