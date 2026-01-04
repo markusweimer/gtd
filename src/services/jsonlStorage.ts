@@ -1,23 +1,27 @@
 /**
  * JSON Lines Storage Service
  * Handles reading and writing GTD data to JSONL format
+ * Platform-agnostic: Uses dependency injection for storage backend
  */
 
-import {
-  documentDirectory,
-  getInfoAsync,
-  makeDirectoryAsync,
-  writeAsStringAsync,
-  readAsStringAsync,
-  deleteAsync,
-} from 'expo-file-system/legacy';
-import {
-  GTD_DATABASE,
-  GTD_FOLDERS,
-  COMPACTION_THRESHOLD_BYTES,
-} from '../constants/storage';
+import { COMPACTION_THRESHOLD_BYTES } from '../constants/storage';
 import type { GTDTask, GTDContext, TaskId, ContextId } from '../types/gtd';
 import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
+import type { IStorageBackend } from './storage/IStorageBackend';
+import { createStorageBackend } from './storage/StorageBackendFactory';
+
+// Singleton storage backend instance
+let storageBackend: IStorageBackend | null = null;
+
+/**
+ * Get or create the storage backend instance
+ */
+function getStorageBackend(): IStorageBackend {
+  if (!storageBackend) {
+    storageBackend = createStorageBackend();
+  }
+  return storageBackend;
+}
 
 /**
  * Entity types for discrimination in JSONL
@@ -69,92 +73,17 @@ export interface GTDDatabase {
 }
 
 /**
- * Get the full path to the database file
+ * Get the database path/location for display purposes
  */
 export const getDatabasePath = (): string => {
-  return `${documentDirectory}${GTD_DATABASE.PATH}`;
-};
-
-/**
- * Get the full path to the temp database file
- */
-const getTempDatabasePath = (): string => {
-  return `${documentDirectory}${GTD_DATABASE.TEMP_PATH}`;
+  return getStorageBackend().getLocation();
 };
 
 /**
  * Initialize the GTD folder structure
  */
 export const initializeGTDFolders = async (): Promise<void> => {
-  const baseDir = documentDirectory;
-  if (!baseDir) {
-    throw new Error('Document directory not available');
-  }
-
-  // Create root folder
-  const rootPath = `${baseDir}${GTD_FOLDERS.ROOT}`;
-  const rootInfo = await getInfoAsync(rootPath);
-  if (!rootInfo.exists) {
-    await makeDirectoryAsync(rootPath, { intermediates: true });
-  }
-
-  // Create reference and reviews folders
-  for (const folder of [GTD_FOLDERS.REFERENCE, GTD_FOLDERS.REVIEWS]) {
-    const folderPath = `${baseDir}${folder}`;
-    const folderInfo = await getInfoAsync(folderPath);
-    if (!folderInfo.exists) {
-      await makeDirectoryAsync(folderPath, { intermediates: true });
-    }
-  }
-
-  // Create backups folder
-  const backupsPath = `${baseDir}gtd/backups`;
-  const backupsInfo = await getInfoAsync(backupsPath);
-  if (!backupsInfo.exists) {
-    await makeDirectoryAsync(backupsPath, { intermediates: true });
-  }
-
-  // Create database file if it doesn't exist
-  const dbPath = getDatabasePath();
-  const dbInfo = await getInfoAsync(dbPath);
-  if (!dbInfo.exists) {
-    await writeAsStringAsync(dbPath, '');
-  }
-
-  // Create a README in the root GTD folder
-  const readmePath = `${baseDir}${GTD_FOLDERS.ROOT}/README.md`;
-  const readmeInfo = await getInfoAsync(readmePath);
-  if (!readmeInfo.exists) {
-    await writeAsStringAsync(
-      readmePath,
-      `# GTD System
-
-This folder contains your Getting Things Done (GTD) system data.
-
-## File Structure
-
-- **gtd.jsonl** - Main database file in JSON Lines format
-- **backups/** - Automatic backups of the database
-- **reference/** - Supporting information
-- **reviews/** - Weekly review notes
-
-## JSON Lines Format
-
-The database uses JSON Lines (one JSON object per line):
-- Each line is a complete, valid JSON object
-- Tasks and contexts are stored as separate entities
-- The file is append-only for safety (old versions preserved)
-- Periodic compaction removes old versions
-
-## Backup
-
-The database is automatically backed up. You can also manually backup
-by copying the gtd.jsonl file.
-
-All data is stored in plain text for maximum portability.
-`,
-    );
-  }
+  await getStorageBackend().initialize();
 };
 
 /**
@@ -207,14 +136,14 @@ const entityToContext = (entity: ContextEntity): GTDContext => ({
  * Append an entity to the database file (append-only operation)
  */
 const appendEntity = async (entity: Entity): Promise<void> => {
-  const dbPath = getDatabasePath();
+  const backend = getStorageBackend();
   const line = JSON.stringify(entity) + '\n';
 
   // Read existing content
-  const existing = await readAsStringAsync(dbPath);
+  const existing = await backend.read();
 
   // Append new line
-  await writeAsStringAsync(dbPath, existing + line);
+  await backend.write(existing + line);
 };
 
 /**
@@ -222,13 +151,11 @@ const appendEntity = async (entity: Entity): Promise<void> => {
  * Later versions of entities overwrite earlier ones
  */
 export const loadDatabase = async (): Promise<GTDDatabase> => {
-  const dbPath = getDatabasePath();
-
   const tasks = new Map<TaskId, GTDTask>();
   const contexts = new Map<ContextId, GTDContext>();
 
   try {
-    const content = await readAsStringAsync(dbPath);
+    const content = await getStorageBackend().read();
     const lines = content.split('\n');
 
     for (const line of lines) {
@@ -294,9 +221,8 @@ export const deleteTask = async (taskId: TaskId): Promise<void> => {
  */
 export const compactDatabase = async (): Promise<void> => {
   const db = await loadDatabase();
-  const tempPath = getTempDatabasePath();
 
-  // Write all current entities to temp file
+  // Build compacted content
   let content = '';
 
   for (const task of db.tasks.values()) {
@@ -312,31 +238,18 @@ export const compactDatabase = async (): Promise<void> => {
     content += JSON.stringify(entity) + '\n';
   }
 
-  // Write to temp file
-  await writeAsStringAsync(tempPath, content);
-
-  // Replace old file with new one
-  const dbPath = getDatabasePath();
-  await deleteAsync(dbPath);
-
-  // Read temp and write to final location
-  const tempContent = await readAsStringAsync(tempPath);
-  await writeAsStringAsync(dbPath, tempContent);
-
-  // Clean up temp file
-  await deleteAsync(tempPath);
+  // Replace database content with compacted version
+  await getStorageBackend().write(content);
 };
 
 /**
  * Check if database needs compaction and perform if necessary
  */
 export const compactIfNeeded = async (): Promise<boolean> => {
-  const dbPath = getDatabasePath();
-  const info = await getInfoAsync(dbPath);
+  const backend = getStorageBackend();
+  const sizeBytes = await backend.getSize();
 
-  if (!info.exists) return false;
-
-  if (info.size && info.size > COMPACTION_THRESHOLD_BYTES) {
+  if (sizeBytes > COMPACTION_THRESHOLD_BYTES) {
     await compactDatabase();
     return true;
   }

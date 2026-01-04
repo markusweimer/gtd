@@ -2,7 +2,7 @@
  * Unit tests for JSONL Storage Service
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   loadDatabase,
   saveTask,
@@ -19,25 +19,15 @@ import {
 } from './jsonlStorage';
 import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
 import type { GTDTask, GTDContext } from '../types/gtd';
+import * as fs from 'expo-file-system/legacy';
 
-// Mock expo-file-system
-vi.mock('expo-file-system/legacy', () => ({
-  documentDirectory: '/mock/documents/',
-  getInfoAsync: vi.fn(),
-  makeDirectoryAsync: vi.fn(),
-  writeAsStringAsync: vi.fn(),
-  readAsStringAsync: vi.fn(),
-  deleteAsync: vi.fn(),
-}));
-
-// Import mocked functions
-import {
+const {
   getInfoAsync,
   makeDirectoryAsync,
   writeAsStringAsync,
   readAsStringAsync,
   deleteAsync,
-} from 'expo-file-system/legacy';
+} = fs;
 
 describe('JSONL Storage Service', () => {
   // In-memory mock file system
