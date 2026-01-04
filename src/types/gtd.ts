@@ -28,7 +28,6 @@ export interface GTDContext {
   id: ContextId;
   name: string; // e.g., "computer", "home", "calls"
   icon?: string; // Optional icon for UI
-  createdAt: Date;
 }
 
 /**
@@ -50,12 +49,6 @@ export interface GTDTask {
 
   // Status
   status: TaskStatus;
-
-  // Metadata
-  createdAt: Date;
-  updatedAt: Date;
-  completedAt?: Date;
-  filePath: string; // Path to markdown file
 }
 
 /**

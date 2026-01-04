@@ -36,17 +36,12 @@ describe('GTD Type Helper Functions', () => {
     // leafTask (no parent, no children)
     // inboxTask (special inbox item)
 
-    const now = new Date();
-
     rootTask = {
       id: 'root-1',
       title: 'Root Project',
       parentId: undefined,
       contexts: [],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/root-1.md',
     };
 
     childTask1 = {
@@ -55,9 +50,6 @@ describe('GTD Type Helper Functions', () => {
       parentId: 'root-1',
       contexts: ['@computer'],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/child-1.md',
     };
 
     childTask2 = {
@@ -66,9 +58,6 @@ describe('GTD Type Helper Functions', () => {
       parentId: 'root-1',
       contexts: ['@home'],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/child-2.md',
     };
 
     grandchildTask = {
@@ -77,9 +66,6 @@ describe('GTD Type Helper Functions', () => {
       parentId: 'child-1',
       contexts: ['@computer'],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/grandchild-1.md',
     };
 
     leafTask = {
@@ -88,9 +74,6 @@ describe('GTD Type Helper Functions', () => {
       parentId: undefined,
       contexts: ['@office'],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/leaf-1.md',
     };
 
     inboxTask = {
@@ -99,9 +82,6 @@ describe('GTD Type Helper Functions', () => {
       parentId: INBOX_PARENT_ID,
       contexts: [],
       status: TaskStatus.ACTIVE,
-      createdAt: now,
-      updatedAt: now,
-      filePath: '/path/inbox-1.md',
     };
 
     tasksMap = new Map([
@@ -265,9 +245,6 @@ describe('GTD Type Helper Functions', () => {
         parentId: 'grandchild-1',
         contexts: [],
         status: TaskStatus.ACTIVE,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        filePath: '/path/great-grandchild-1.md',
       };
       tasksMap.set(greatGrandchild.id, greatGrandchild);
 
@@ -309,9 +286,6 @@ describe('GTD Type Helper Functions', () => {
         parentId: 'non-existent-parent',
         contexts: [],
         status: TaskStatus.ACTIVE,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        filePath: '/path/orphan-1.md',
       };
 
       const ancestors = getAncestorIds(orphanTask, tasksMap);
@@ -328,9 +302,6 @@ describe('GTD Type Helper Functions', () => {
         parentId: 'task-b',
         contexts: [],
         status: TaskStatus.ACTIVE,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        filePath: '/path/task-a.md',
       };
 
       const taskB: GTDTask = {
@@ -339,9 +310,6 @@ describe('GTD Type Helper Functions', () => {
         parentId: 'task-a',
         contexts: [],
         status: TaskStatus.ACTIVE,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        filePath: '/path/task-b.md',
       };
 
       const circularMap = new Map<TaskId, GTDTask>([
@@ -364,9 +332,6 @@ describe('GTD Type Helper Functions', () => {
         parentId: undefined,
         contexts: [],
         status: TaskStatus.ACTIVE,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        filePath: '/path/special.md',
       };
 
       expect(isInboxItem(specialTask)).toBe(false);
