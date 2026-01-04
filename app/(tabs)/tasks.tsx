@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { readAllTasks } from '../../src/services/fileStorage';
+import { getAllTasks } from '../../src/services/jsonlStorage';
 import type { GTDTask, TaskId } from '../../src/types/gtd';
 import { isProject, isNextAction, getChildIds } from '../../src/types/gtd';
 
@@ -21,7 +21,7 @@ export default function TasksScreen() {
 
   const loadTasks = async () => {
     try {
-      const allTasks = await readAllTasks();
+      const allTasks = await getAllTasks();
       setTasks(allTasks);
     } catch (error) {
       console.error('Failed to load tasks:', error);

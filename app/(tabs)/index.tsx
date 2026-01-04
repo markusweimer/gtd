@@ -9,7 +9,11 @@ import {
   Alert,
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { addToInbox, readInboxItems } from '../../src/services/fileStorage';
+import {
+  addToInbox,
+  getInboxItems,
+  initializeGTDFolders,
+} from '../../src/services/jsonlStorage';
 import type { GTDTask } from '../../src/types/gtd';
 
 /**
@@ -21,16 +25,29 @@ export default function InboxScreen() {
   const [inboxItems, setInboxItems] = useState<GTDTask[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Load inbox items when screen is focused
+  // Initialize database and load inbox items when screen is focused
   useFocusEffect(
     useCallback(() => {
-      loadInboxItems();
+      initializeAndLoadInbox();
     }, []),
   );
 
+  const initializeAndLoadInbox = async () => {
+    try {
+      // Initialize database folders
+      await initializeGTDFolders();
+
+      // Load inbox items
+      await loadInboxItems();
+    } catch (error) {
+      console.error('Failed to initialize:', error);
+      Alert.alert('Error', 'Failed to initialize database');
+    }
+  };
+
   const loadInboxItems = async () => {
     try {
-      const items = await readInboxItems();
+      const items = await getInboxItems();
       setInboxItems(items);
     } catch (error) {
       console.error('Failed to load inbox items:', error);
@@ -48,7 +65,7 @@ export default function InboxScreen() {
       await addToInbox(inboxText.trim());
       setInboxText('');
       await loadInboxItems();
-      Alert.alert('Success', 'Added to inbox!');
+      // Success feedback without annoying alert
     } catch (error) {
       console.error('Failed to add to inbox:', error);
       Alert.alert('Error', 'Failed to add to inbox');
