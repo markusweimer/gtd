@@ -1,82 +1,123 @@
 # GTD - Getting Things Done App
 
-A cross-platform Getting Things Done (GTD) app built with React Native, TypeScript, and Expo. All data is stored in plaintext markdown files for maximum portability and sync capability.
+A cross-platform Getting Things Done (GTD) app built with React Native, TypeScript, and Expo. All data is stored in JSON Lines (JSONL) format for maximum portability, sync capability, and crash safety.
 
 ## Features
 
-- ✅ **Plaintext Storage**: All data stored in markdown files
-- ✅ **Cross-Platform**: Runs on iOS, macOS, and Linux (planned)
+- ✅ **JSON Lines Storage**: Append-only JSONL format for data safety
+- ✅ **Cross-Platform**: Runs on iOS, macOS, Linux, and web
 - ✅ **GTD Methodology**: Follows David Allen's Getting Things Done system
+- ✅ **Hierarchical Tasks**: Tasks can have subtasks (project breakdown)
+- ✅ **Multiple Contexts**: Assign tasks to multiple contexts (@home, @computer, etc.)
 - ✅ **File-based Routing**: Modern navigation with Expo Router
 - ✅ **TypeScript**: Fully typed for better development experience
+- ✅ **Comprehensive Tests**: 60+ unit tests with Vitest
 - ✅ **ESLint + Prettier**: Code quality and formatting
 
 ## Tech Stack
 
 - **React Native 0.81** - Latest React Native version
 - **React 19.1** - Latest React version
-- **TypeScript 5.9** - Static typing
+- **TypeScript 5.9** - Static typing with strict mode
 - **Expo 54** - Development and build tooling
 - **Expo Router 6** - File-based navigation (like Next.js)
-- **Expo File System** - Local file storage for markdown files
+- **Expo File System** - Local file storage for JSONL database
+- **Vitest 4** - Fast unit testing framework
+- **JSON Lines** - Append-only data format
 
 ## Project Structure
 
 ```
 gtd/
-├── app/                      # Expo Router file-based routing
-│   ├── _layout.tsx          # Root layout
-│   └── (tabs)/              # Tab navigation
-│       ├── _layout.tsx      # Tabs layout
-│       ├── index.tsx        # Inbox screen
-│       ├── next-actions.tsx # Next Actions screen
-│       ├── projects.tsx     # Projects screen
-│       └── more.tsx         # More lists screen
+├── app/                        # Expo Router file-based routing
+│   ├── _layout.tsx            # Root layout
+│   ├── index.tsx              # Root redirect to tabs
+│   └── (tabs)/                # Tab navigation
+│       ├── _layout.tsx        # Tabs layout
+│       ├── index.tsx          # Inbox screen
+│       ├── tasks.tsx          # All tasks (projects & actions)
+│       └── more.tsx           # More options screen
 ├── src/
-│   ├── components/          # Reusable UI components
-│   ├── types/               # TypeScript type definitions
-│   │   └── gtd.ts          # GTD domain types
-│   ├── services/            # Business logic services
-│   │   └── fileStorage.ts  # File system operations
-│   ├── hooks/               # Custom React hooks
-│   ├── utils/               # Utility functions
-│   └── constants/           # App constants
-│       └── storage.ts      # Storage configuration
-├── assets/                  # Images, fonts, etc.
-├── .eslintrc.js            # ESLint configuration
-├── .prettierrc.js          # Prettier configuration
-├── tsconfig.json           # TypeScript configuration
-└── package.json            # Dependencies and scripts
+│   ├── types/                 # TypeScript type definitions
+│   │   ├── gtd.ts            # GTD domain types & helpers
+│   │   └── gtd.test.ts       # Type helper tests
+│   ├── services/              # Business logic services
+│   │   ├── jsonlStorage.ts   # JSON Lines storage
+│   │   └── jsonlStorage.test.ts # Storage tests
+│   └── constants/             # App constants
+│       └── storage.ts         # Storage configuration
+├── assets/                    # Images, fonts, etc.
+├── eslint.config.js          # ESLint 9 flat config
+├── vitest.config.ts          # Vitest configuration
+├── tsconfig.json             # TypeScript configuration
+└── package.json              # Dependencies and scripts
 ```
 
-## GTD Data Structure
+## Data Storage: JSON Lines (JSONL)
 
-All GTD data is stored in the app's document directory:
+All GTD data is stored in a single JSON Lines file for simplicity and safety:
 
 ```
 gtd/
 ├── README.md               # System overview
-├── inbox/                  # Uncategorized items
-├── next-actions/           # Concrete actions by context
-├── projects/               # Multi-step outcomes
-├── waiting-for/            # Delegated items
-├── someday-maybe/          # Future possibilities
-├── reference/              # Supporting information
-└── reviews/                # Weekly review notes
+├── gtd.jsonl              # Main database (all tasks & contexts)
+├── backups/               # Automatic backups
+│   └── gtd-YYYYMMDD.jsonl
+├── reference/             # Supporting information
+└── reviews/               # Weekly review notes
 ```
 
-Each item is stored as a markdown file with frontmatter metadata:
+### JSON Lines Format
 
-```markdown
----
-id: "1234567890-abc123"
-type: "next_action"
-createdAt: "2025-12-17T12:00:00.000Z"
-context: "computer"
----
+Each line in `gtd.jsonl` is a complete JSON object representing one entity:
 
-Write README for GTD app
+```jsonl
+{"type":"task","id":"task-1","title":"Write README","parentId":null,"contexts":["@computer"],"tags":["docs"],"status":"active"}
+{"type":"task","id":"task-2","title":"Buy groceries","parentId":"__INBOX__","contexts":[],"tags":[],"status":"active"}
+{"type":"context","id":"@computer","name":"Computer","icon":"💻"}
+{"type":"context","id":"@home","name":"Home","icon":"🏠"}
 ```
+
+### Data Model
+
+**Task** (`GTDTask`):
+
+```typescript
+{
+  id: string;              // Unique identifier
+  title: string;           // Task title
+  description?: string;    // Optional details
+  parentId?: string;       // Parent task ID (null = root, __INBOX__ = inbox)
+  contexts: string[];      // Context IDs (e.g., ["@computer", "@home"])
+  tags?: string[];         // Optional tags
+  status: "active" | "completed" | "on_hold" | "cancelled";
+}
+```
+
+**Context** (`GTDContext`):
+
+```typescript
+{
+  id: string;      // Context ID (e.g., "@computer")
+  name: string;    // Display name
+  icon?: string;   // Optional emoji icon
+}
+```
+
+### Append-Only Design
+
+- **New entities**: Append new line
+- **Updates**: Append new version (old kept for history)
+- **Deletes**: Append tombstone marker (empty title)
+- **Compaction**: Automatically removes old versions when file > 10MB
+
+Benefits:
+
+- ✅ Crash-safe (atomic appends)
+- ✅ Built-in version history
+- ✅ Easy to sync across devices
+- ✅ Simple conflict resolution
+- ✅ Works with standard Unix tools (grep, jq)
 
 ## Getting Started
 
@@ -116,6 +157,12 @@ npm run web
 # Type checking
 npm run type-check
 
+# Testing
+npm test              # Run tests in watch mode
+npm run test:run      # Run tests once (CI mode)
+npm run test:ui       # Open visual test UI
+npm run test:coverage # Generate coverage report
+
 # Linting
 npm run lint
 npm run lint:fix
@@ -139,21 +186,25 @@ This app implements the five steps of GTD:
 
 ### ✅ Implemented
 
-- Inbox capture and viewing
-- File system initialization
-- Basic navigation structure
-- TypeScript type system for GTD domain
+- **Data Model**: Hierarchical tasks with multiple contexts
+- **Storage**: JSON Lines format with append-only writes
+- **Inbox**: Capture and view inbox items
+- **Tasks**: Unified view of projects and actions
+- **Type System**: Comprehensive TypeScript types with helper functions
+- **Testing**: 60+ unit tests covering core functionality
+- **Navigation**: Tab-based navigation with Expo Router
+- **Auto-compaction**: Database optimization when > 10MB
 
 ### 🚧 Coming Soon
 
-- Next Actions management with contexts
-- Project planning and tracking
-- Waiting For tracking
-- Someday/Maybe list
+- Context-based task filtering
+- Task editing and completion
+- Project breakdown UI
+- Search and filtering
 - Weekly Review
 - Quick capture widget
-- Search and filtering
 - File sync configuration
+- Dark mode
 
 ## Learning Resources
 
@@ -175,12 +226,22 @@ This app implements the five steps of GTD:
 
 ## File Sync
 
-The markdown files can be synced across devices using:
+The JSONL database file can be synced across devices using:
 
 - **iCloud Drive** - Built-in on Apple devices
-- **Syncthing** - Open source, cross-platform
-- **Git** - For version control
+- **Syncthing** - Open source, cross-platform sync
+- **Git** - Version control (excellent for append-only format)
 - **Dropbox/Google Drive** - Cloud storage
+
+**Sync-Friendly Design**:
+
+- Single file reduces sync conflicts
+- Append-only format works well with file-based sync
+- Automatic compaction keeps file size manageable
+- Text format works with all sync tools
+- Built-in version history via append-only writes
+
+**Recommended**: Use Git for best version control and conflict resolution.
 
 ## Contributing
 
