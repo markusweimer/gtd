@@ -15,6 +15,7 @@ import {
   getAllContexts,
   getInboxItems,
   addToInbox,
+  _resetRepository,
 } from './jsonlStorage';
 import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
 import type { GTDTask, GTDContext } from '../types/gtd';
@@ -33,6 +34,9 @@ describe('JSONL Storage Service', () => {
   let mockFileSystem: Map<string, string>;
 
   beforeEach(() => {
+    // Reset singleton repository between tests
+    _resetRepository();
+    
     // Reset mock file system
     mockFileSystem = new Map();
 
@@ -252,7 +256,7 @@ describe('JSONL Storage Service', () => {
   });
 
   describe('deleteTask', () => {
-    it('should append deletion marker for task', async () => {
+    it('should remove task from database', async () => {
       const task: GTDTask = {
         id: 'task-1',
         title: 'Task to delete',
@@ -266,9 +270,8 @@ describe('JSONL Storage Service', () => {
       const db = await loadDatabase();
       const deleted = db.tasks.get('task-1');
 
-      // Deleted task should have empty title
-      expect(deleted?.title).toBe('');
-      expect(deleted?.status).toBe(TaskStatus.CANCELLED);
+      // Deleted task should not appear in database
+      expect(deleted).toBeUndefined();
     });
   });
 

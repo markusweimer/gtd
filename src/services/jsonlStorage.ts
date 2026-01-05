@@ -213,3 +213,16 @@ export const compactDatabase = async (): Promise<void> => {
 export const compactIfNeeded = async (): Promise<boolean> => {
   return getRepository().compactIfNeeded();
 };
+
+// ============================================================================
+// Testing Support
+// ============================================================================
+
+/**
+ * Reset the singleton repository instance (for testing only)
+ * @internal
+ */
+export const _resetRepository = (): void => {
+  repository = null;
+};
+
