@@ -3,7 +3,7 @@
  * Abstracts all CRUD operations on the GTD database
  * Allows multiple frontends (CLI, web, mobile) to use the same business logic
  */
-import type { GTDTask, GTDContext, TaskId, ContextId } from '../types/gtd';
+import type { GTDTask, GTDContext, GTDView, TaskId, ContextId, ViewId } from '../types/gtd';
 import type { TaskStatus } from '../types/gtd';
 
 /**
@@ -102,6 +102,35 @@ export interface IGTDRepository {
    * Delete a context
    */
   deleteContext(contextId: ContextId): Promise<void>;
+
+  // ============================================================================
+  // View Operations
+  // ============================================================================
+
+  /**
+   * Get a view by ID
+   */
+  getView(viewId: ViewId): Promise<GTDView | undefined>;
+
+  /**
+   * Get all views (including default views)
+   */
+  getAllViews(): Promise<GTDView[]>;
+
+  /**
+   * Create a new custom view
+   */
+  createView(view: Omit<GTDView, 'id'>): Promise<GTDView>;
+
+  /**
+   * Update an existing view
+   */
+  updateView(view: GTDView): Promise<void>;
+
+  /**
+   * Delete a custom view (cannot delete default views)
+   */
+  deleteView(viewId: ViewId): Promise<void>;
 
   // ============================================================================
   // Maintenance Operations

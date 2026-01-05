@@ -134,7 +134,6 @@ export default function TaskTreeView({
     const isDragging = draggedTask?.id === task.id;
     const canDrop = draggedTask && draggedTask.id !== task.id;
     const taskIsProject = isProject(task, tasksMap);
-    const taskIsAction = isActionable(task, tasksMap);
     const parentTitle = filter === 'actions' ? getParentTitle(task) : null;
     const isCompleted = task.status === TaskStatus.COMPLETED;
 

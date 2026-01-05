@@ -7,7 +7,7 @@
  * This facade delegates all operations to the GTDRepository class.
  */
 
-import type { GTDTask, GTDContext, TaskId, ContextId } from '../types/gtd';
+import type { GTDTask, GTDContext, GTDView, TaskId, ContextId, ViewId } from '../types/gtd';
 import { GTDRepository } from './GTDRepository';
 import type { CreateTaskOptions } from './IGTDRepository';
 
@@ -154,6 +154,45 @@ export const createContext = async (
  */
 export const getAllContexts = async (): Promise<GTDContext[]> => {
   return getRepository().getAllContexts();
+};
+
+// ============================================================================
+// View Operations
+// ============================================================================
+
+/**
+ * Get a view by ID
+ */
+export const getView = async (viewId: ViewId): Promise<GTDView | undefined> => {
+  return getRepository().getView(viewId);
+};
+
+/**
+ * Get all views (including default views)
+ */
+export const getAllViews = async (): Promise<GTDView[]> => {
+  return getRepository().getAllViews();
+};
+
+/**
+ * Create a new custom view
+ */
+export const createView = async (view: Omit<GTDView, 'id'>): Promise<GTDView> => {
+  return getRepository().createView(view);
+};
+
+/**
+ * Update an existing view
+ */
+export const updateView = async (view: GTDView): Promise<void> => {
+  return getRepository().updateView(view);
+};
+
+/**
+ * Delete a custom view (cannot delete default views)
+ */
+export const deleteView = async (viewId: ViewId): Promise<void> => {
+  return getRepository().deleteView(viewId);
 };
 
 // ============================================================================

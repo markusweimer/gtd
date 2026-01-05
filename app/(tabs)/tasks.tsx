@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getAllTasks, updateTask } from '../../src/services/jsonlStorage';
-import type { GTDTask, TaskId } from '../../src/types/gtd';
-import { isProject, isActionable, TaskStatus } from '../../src/types/gtd';
+import { getAllTasks, updateTask, getAllViews } from '../../src/services/jsonlStorage';
+import type { GTDTask, GTDView, TaskId, ViewId } from '../../src/types/gtd';
+import { TaskStatus, DEFAULT_VIEW_ALL, taskMatchesFilter } from '../../src/types/gtd';
 import TaskEditModal from '../../src/components/TaskEditModal';
 import AddChildTaskModal from '../../src/components/AddChildTaskModal';
 import TaskTreeView from '../../src/components/TaskTreeView';
@@ -14,7 +14,8 @@ import TaskTreeView from '../../src/components/TaskTreeView';
  */
 export default function TasksScreen() {
   const [tasks, setTasks] = useState<GTDTask[]>([]);
-  const [filter, setFilter] = useState<'all' | 'projects' | 'actions'>('all');
+  const [views, setViews] = useState<GTDView[]>([]);
+  const [selectedViewId, setSelectedViewId] = useState<ViewId>(DEFAULT_VIEW_ALL);
   const [selectedTask, setSelectedTask] = useState<GTDTask | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAddChildModal, setShowAddChildModal] = useState(false);
@@ -22,16 +23,20 @@ export default function TasksScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadTasks();
+      loadData();
     }, []),
   );
 
-  const loadTasks = async () => {
+  const loadData = async () => {
     try {
-      const allTasks = await getAllTasks();
+      const [allTasks, allViews] = await Promise.all([
+        getAllTasks(),
+        getAllViews(),
+      ]);
       setTasks(allTasks);
+      setViews(allViews);
     } catch (error) {
-      console.error('Failed to load tasks:', error);
+      console.error('Failed to load data:', error);
     }
   };
 
@@ -41,6 +46,18 @@ export default function TasksScreen() {
     tasks.forEach(task => map.set(task.id, task));
     return map;
   }, [tasks]);
+
+  // Get the selected view
+  const selectedView = useMemo(
+    () => views.find(v => v.id === selectedViewId) || views[0],
+    [views, selectedViewId],
+  );
+
+  // Filter tasks based on the selected view
+  const filteredTasks = useMemo(() => {
+    if (!selectedView) return tasks;
+    return tasks.filter(task => taskMatchesFilter(task, selectedView.filter, tasksMap));
+  }, [tasks, selectedView, tasksMap]);
 
   const handleTaskPress = (task: GTDTask) => {
     setSelectedTask(task);
@@ -96,7 +113,7 @@ export default function TasksScreen() {
         parentId: targetTask.id,
       };
       await updateTask(updatedTask);
-      await loadTasks();
+      await loadData();
       Alert.alert(
         'Success',
         `"${draggedTask.title}" is now a subtask of "${targetTask.title}"`,
@@ -118,7 +135,7 @@ export default function TasksScreen() {
             : TaskStatus.COMPLETED,
       };
       await updateTask(updatedTask);
-      await loadTasks();
+      await loadData();
     } catch (error) {
       console.error('Failed to update task status:', error);
       Alert.alert('Error', 'Failed to update task status');
@@ -128,51 +145,30 @@ export default function TasksScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.filterContainer}>
-        <TouchableOpacity
-          style={[styles.filterButton, filter === 'all' && styles.filterButtonActive]}
-          onPress={() => setFilter('all')}
-        >
-          <Text
-            style={[
-              styles.filterButtonText,
-              filter === 'all' && styles.filterButtonTextActive,
-            ]}
-          >
-            All ({tasks.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            filter === 'projects' && styles.filterButtonActive,
-          ]}
-          onPress={() => setFilter('projects')}
-        >
-          <Text
-            style={[
-              styles.filterButtonText,
-              filter === 'projects' && styles.filterButtonTextActive,
-            ]}
-          >
-            Projects ({tasks.filter(t => isProject(t, tasksMap)).length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            filter === 'actions' && styles.filterButtonActive,
-          ]}
-          onPress={() => setFilter('actions')}
-        >
-          <Text
-            style={[
-              styles.filterButtonText,
-              filter === 'actions' && styles.filterButtonTextActive,
-            ]}
-          >
-            Actions ({tasks.filter(t => isActionable(t, tasksMap)).length})
-          </Text>
-        </TouchableOpacity>
+        {views.map(view => {
+          const viewTasks = tasks.filter(task =>
+            taskMatchesFilter(task, view.filter, tasksMap),
+          );
+          return (
+            <TouchableOpacity
+              key={view.id}
+              style={[
+                styles.filterButton,
+                selectedViewId === view.id && styles.filterButtonActive,
+              ]}
+              onPress={() => setSelectedViewId(view.id)}
+            >
+              <Text
+                style={[
+                  styles.filterButtonText,
+                  selectedViewId === view.id && styles.filterButtonTextActive,
+                ]}
+              >
+                {view.name} ({viewTasks.length})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {draggedTask && (
@@ -184,8 +180,8 @@ export default function TasksScreen() {
       )}
 
       <TaskTreeView
-        tasks={tasks}
-        filter={filter}
+        tasks={filteredTasks}
+        filter={selectedView?.filter.hasChildren === false ? 'actions' : 'all'}
         onTaskPress={handleTaskPress}
         onTaskLongPress={handleTaskLongPress}
         onAddChildPress={handleAddChildPress}
@@ -201,7 +197,7 @@ export default function TasksScreen() {
           setShowEditModal(false);
           setSelectedTask(null);
         }}
-        onTaskUpdated={loadTasks}
+        onTaskUpdated={loadData}
       />
 
       <AddChildTaskModal
@@ -211,7 +207,7 @@ export default function TasksScreen() {
           setShowAddChildModal(false);
           setSelectedTask(null);
         }}
-        onTaskAdded={loadTasks}
+        onTaskAdded={loadData}
       />
     </View>
   );

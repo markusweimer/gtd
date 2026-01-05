@@ -2,16 +2,16 @@
  * Default implementation of GTDRepository using JSON Lines storage
  */
 import type { IGTDRepository, CreateTaskOptions } from './IGTDRepository';
-import type { GTDTask, GTDContext, TaskId, ContextId } from '../types/gtd';
+import type { GTDTask, GTDContext, GTDView, TaskId, ContextId, ViewId } from '../types/gtd';
 import type { IStorageBackend } from './storage/IStorageBackend';
 import { createStorageBackend } from './storage/StorageBackendFactory';
 import { COMPACTION_THRESHOLD_BYTES } from '../constants/storage';
-import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
+import { TaskStatus, INBOX_PARENT_ID, DEFAULT_VIEWS } from '../types/gtd';
 
 /**
  * Entity types for discrimination in JSONL
  */
-type EntityType = 'task' | 'context';
+type EntityType = 'task' | 'context' | 'view';
 
 /**
  * Base entity with type discrimination
@@ -45,9 +45,21 @@ interface ContextEntity extends BaseEntity {
 }
 
 /**
+ * View entity for JSONL serialization
+ */
+interface ViewEntity extends BaseEntity {
+  type: 'view';
+  id: ViewId;
+  name: string;
+  filter: GTDView['filter'];
+  icon?: string;
+  order: number;
+}
+
+/**
  * Union type for all entities
  */
-type Entity = TaskEntity | ContextEntity;
+type Entity = TaskEntity | ContextEntity | ViewEntity;
 
 /**
  * In-memory database cache
@@ -55,6 +67,7 @@ type Entity = TaskEntity | ContextEntity;
 interface DatabaseCache {
   tasks: Map<TaskId, GTDTask>;
   contexts: Map<ContextId, GTDContext>;
+  views: Map<ViewId, GTDView>;
 }
 
 /**
@@ -127,11 +140,39 @@ export class GTDRepository implements IGTDRepository {
   }
 
   /**
+   * Convert GTDView to ViewEntity for serialization
+   */
+  private viewToEntity(view: GTDView): ViewEntity {
+    return {
+      type: 'view',
+      id: view.id,
+      name: view.name,
+      filter: view.filter,
+      icon: view.icon,
+      order: view.order,
+    };
+  }
+
+  /**
+   * Convert ViewEntity to GTDView for deserialization
+   */
+  private entityToView(entity: ViewEntity): GTDView {
+    return {
+      id: entity.id,
+      name: entity.name,
+      filter: entity.filter,
+      icon: entity.icon,
+      order: entity.order,
+    };
+  }
+
+  /**
    * Load the database from storage into cache
    */
   private async loadDatabase(): Promise<DatabaseCache> {
     const tasks = new Map<TaskId, GTDTask>();
     const contexts = new Map<ContextId, GTDContext>();
+    const views = new Map<ViewId, GTDView>();
 
     try {
       const content = await this.storage.read();
@@ -148,6 +189,8 @@ export class GTDRepository implements IGTDRepository {
             tasks.set(entity.id, this.entityToTask(entity));
           } else if (entity.type === 'context') {
             contexts.set(entity.id, this.entityToContext(entity));
+          } else if (entity.type === 'view') {
+            views.set(entity.id, this.entityToView(entity));
           }
         } catch (parseError) {
           console.error('Failed to parse JSONL line:', trimmed, parseError);
@@ -158,7 +201,14 @@ export class GTDRepository implements IGTDRepository {
       console.error('Failed to load database:', error);
     }
 
-    return { tasks, contexts };
+    // Add default views if they don't exist in storage
+    for (const defaultView of DEFAULT_VIEWS) {
+      if (!views.has(defaultView.id)) {
+        views.set(defaultView.id, defaultView);
+      }
+    }
+
+    return { tasks, contexts, views };
   }
 
   /**
@@ -297,6 +347,75 @@ export class GTDRepository implements IGTDRepository {
   }
 
   // ============================================================================
+  // View Operations
+  // ============================================================================
+
+  async getView(viewId: ViewId): Promise<GTDView | undefined> {
+    const cache = await this.getCache();
+    return cache.views.get(viewId);
+  }
+
+  async getAllViews(): Promise<GTDView[]> {
+    const cache = await this.getCache();
+    // Filter out deleted views (empty name)
+    return Array.from(cache.views.values())
+      .filter(view => view.name !== '')
+      .sort((a, b) => a.order - b.order);
+  }
+
+  async createView(viewData: Omit<GTDView, 'id'>): Promise<GTDView> {
+    const view: GTDView = {
+      id: `view_${Date.now()}_${Math.random().toString(36).substring(7)}`,
+      ...viewData,
+    };
+
+    await this.appendEntity(this.viewToEntity(view));
+    return view;
+  }
+
+  async updateView(view: GTDView): Promise<void> {
+    // Verify the view exists
+    const cache = await this.getCache();
+    const existing = cache.views.get(view.id);
+
+    if (!existing) {
+      throw new Error(`View with id ${view.id} not found`);
+    }
+
+    // Cannot update default views
+    if (view.id.startsWith('__VIEW_')) {
+      throw new Error('Cannot update default views');
+    }
+
+    await this.appendEntity(this.viewToEntity(view));
+  }
+
+  async deleteView(viewId: ViewId): Promise<void> {
+    const cache = await this.getCache();
+    const view = cache.views.get(viewId);
+
+    if (!view) {
+      throw new Error(`View with id ${viewId} not found`);
+    }
+
+    // Cannot delete default views
+    if (viewId.startsWith('__VIEW_')) {
+      throw new Error('Cannot delete default views');
+    }
+
+    // Delete by writing a tombstone (empty view with same ID)
+    const tombstone: ViewEntity = {
+      type: 'view',
+      id: viewId,
+      name: '',
+      filter: {},
+      order: 0,
+    };
+
+    await this.appendEntity(tombstone);
+  }
+
+  // ============================================================================
   // Maintenance Operations
   // ============================================================================
 
@@ -316,6 +435,14 @@ export class GTDRepository implements IGTDRepository {
 
     for (const context of cache.contexts.values()) {
       const entity = this.contextToEntity(context);
+      content += JSON.stringify(entity) + '\n';
+    }
+
+    for (const view of cache.views.values()) {
+      // Skip deleted views (empty name) and default views (stored in code)
+      if (!view.name || view.id.startsWith('__VIEW_')) continue;
+
+      const entity = this.viewToEntity(view);
       content += JSON.stringify(entity) + '\n';
     }
 

@@ -9,6 +9,7 @@
  */
 export type TaskId = string;
 export type ContextId = string;
+export type ViewId = string;
 
 /**
  * Task Status
@@ -64,6 +65,19 @@ export interface TaskFilter {
   status?: TaskStatus[];
   contexts?: ContextId[];
   hasChildren?: boolean; // true = projects, false = leaf tasks
+  tags?: string[];
+}
+
+/**
+ * GTD View - a saved filter configuration for displaying tasks
+ * Views allow users to create custom task list perspectives
+ */
+export interface GTDView {
+  id: ViewId;
+  name: string; // Display name (e.g., "All Tasks", "Projects", "Home Actions")
+  filter: TaskFilter; // Filter criteria for this view
+  icon?: string; // Optional icon for UI
+  order: number; // Display order (lower numbers first)
 }
 
 /**
@@ -181,4 +195,88 @@ export function getChildIds(
  */
 export function isInboxItem(task: GTDTask): boolean {
   return task.parentId === INBOX_PARENT_ID;
+}
+
+/**
+ * Default view IDs
+ */
+export const DEFAULT_VIEW_ALL: ViewId = '__VIEW_ALL__';
+export const DEFAULT_VIEW_PROJECTS: ViewId = '__VIEW_PROJECTS__';
+export const DEFAULT_VIEW_ACTIONS: ViewId = '__VIEW_ACTIONS__';
+
+/**
+ * Default views that ship with the application
+ */
+export const DEFAULT_VIEWS: GTDView[] = [
+  {
+    id: DEFAULT_VIEW_ALL,
+    name: 'All',
+    filter: {
+      status: [TaskStatus.ACTIVE],
+    },
+    order: 0,
+  },
+  {
+    id: DEFAULT_VIEW_PROJECTS,
+    name: 'Projects',
+    filter: {
+      status: [TaskStatus.ACTIVE],
+      hasChildren: true,
+    },
+    order: 1,
+  },
+  {
+    id: DEFAULT_VIEW_ACTIONS,
+    name: 'Actions',
+    filter: {
+      status: [TaskStatus.ACTIVE],
+      hasChildren: false,
+    },
+    order: 2,
+  },
+];
+
+/**
+ * Check if a task matches a filter
+ */
+export function taskMatchesFilter(
+  task: GTDTask,
+  filter: TaskFilter,
+  allTasks: Map<TaskId, GTDTask>,
+): boolean {
+  // Status filter
+  if (filter.status && !filter.status.includes(task.status)) {
+    return false;
+  }
+
+  // Context filter (task must have at least one matching context)
+  if (filter.contexts && filter.contexts.length > 0) {
+    const hasMatchingContext = filter.contexts.some(ctx =>
+      task.contexts.includes(ctx),
+    );
+    if (!hasMatchingContext) {
+      return false;
+    }
+  }
+
+  // Tag filter (task must have at least one matching tag)
+  if (filter.tags && filter.tags.length > 0) {
+    if (!task.tags || task.tags.length === 0) {
+      return false;
+    }
+    const hasMatchingTag = filter.tags.some(tag => task.tags!.includes(tag));
+    if (!hasMatchingTag) {
+      return false;
+    }
+  }
+
+  // HasChildren filter
+  if (filter.hasChildren !== undefined) {
+    const hasChildren = isProject(task, allTasks);
+    if (filter.hasChildren !== hasChildren) {
+      return false;
+    }
+  }
+
+  return true;
 }
