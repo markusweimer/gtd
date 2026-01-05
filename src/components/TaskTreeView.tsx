@@ -7,7 +7,7 @@ import {
   FlatList,
 } from 'react-native';
 import type { GTDTask, TaskId } from '../types/gtd';
-import { isProject, isNextAction, getChildIds } from '../types/gtd';
+import { isProject, isActionable, getChildIds, TaskStatus } from '../types/gtd';
 
 interface TaskTreeNode {
   task: GTDTask;
@@ -21,6 +21,7 @@ interface TaskTreeViewProps {
   onTaskPress: (task: GTDTask) => void;
   onTaskLongPress: (task: GTDTask) => void;
   onAddChildPress: (task: GTDTask) => void;
+  onTaskComplete: (task: GTDTask) => void;
   draggedTask: GTDTask | null;
   onDropOnTask: (task: GTDTask) => void;
   filter?: 'all' | 'projects' | 'actions';
@@ -34,6 +35,7 @@ export default function TaskTreeView({
   onTaskPress,
   onTaskLongPress,
   onAddChildPress,
+  onTaskComplete,
   draggedTask,
   onDropOnTask,
   filter = 'all',
@@ -47,9 +49,31 @@ export default function TaskTreeView({
     return map;
   }, [tasks]);
 
+  // Get parent task title for display
+  const getParentTitle = (task: GTDTask): string | null => {
+    if (!task.parentId) return null;
+    const parent = tasksMap.get(task.parentId);
+    return parent ? parent.title : null;
+  };
+
   // Build tree structure
   const treeNodes = useMemo(() => {
     const nodes: TaskTreeNode[] = [];
+
+    // For actions filter, show flat list with no indentation
+    if (filter === 'actions') {
+      tasks.forEach(task => {
+        if (isActionable(task, tasksMap)) {
+          nodes.push({
+            task,
+            level: 0, // No indentation for actions
+            hasChildren: false, // Actions by definition have no children
+            isExpanded: false,
+          });
+        }
+      });
+      return nodes;
+    }
 
     // Find root tasks (tasks with no parent or parent not in the list)
     const rootTasks = tasks.filter(
@@ -63,11 +87,9 @@ export default function TaskTreeView({
 
       // Apply filter
       const taskIsProject = isProject(task, tasksMap);
-      const taskIsAction = isNextAction(task, tasksMap);
 
       let includeTask = true;
       if (filter === 'projects') includeTask = taskIsProject;
-      else if (filter === 'actions') includeTask = taskIsAction;
 
       if (includeTask) {
         nodes.push({
@@ -112,7 +134,9 @@ export default function TaskTreeView({
     const isDragging = draggedTask?.id === task.id;
     const canDrop = draggedTask && draggedTask.id !== task.id;
     const taskIsProject = isProject(task, tasksMap);
-    const taskIsAction = isNextAction(task, tasksMap);
+    const taskIsAction = isActionable(task, tasksMap);
+    const parentTitle = filter === 'actions' ? getParentTitle(task) : null;
+    const isCompleted = task.status === TaskStatus.COMPLETED;
 
     return (
       <View style={styles.nodeContainer}>
@@ -122,6 +146,7 @@ export default function TaskTreeView({
             { marginLeft: level * 24 },
             isDragging && styles.taskItemDragging,
             canDrop && styles.taskItemDropTarget,
+            isCompleted && styles.taskItemCompleted,
           ]}
           onPress={() => {
             if (canDrop) {
@@ -134,7 +159,24 @@ export default function TaskTreeView({
           delayLongPress={500}
         >
           <View style={styles.taskContent}>
-            {hasChildren && (
+            <TouchableOpacity
+              style={styles.checkbox}
+              onPress={e => {
+                e.stopPropagation();
+                onTaskComplete(task);
+              }}
+            >
+              <View
+                style={[
+                  styles.checkboxInner,
+                  isCompleted && styles.checkboxChecked,
+                ]}
+              >
+                {isCompleted && <Text style={styles.checkmark}>✓</Text>}
+              </View>
+            </TouchableOpacity>
+
+            {hasChildren && filter !== 'actions' && (
               <TouchableOpacity
                 style={styles.expandButton}
                 onPress={e => {
@@ -150,11 +192,12 @@ export default function TaskTreeView({
 
             <View style={styles.taskInfo}>
               <View style={styles.taskHeader}>
-                <Text style={styles.taskTitle}>
-                  {taskIsProject && '📁 '}
-                  {taskIsAction && '✓ '}
-                  {task.title}
-                </Text>
+                <View style={styles.taskTitleContainer}>
+                  <Text style={styles.taskTitle}>{task.title}</Text>
+                  {parentTitle && (
+                    <Text style={styles.parentTitle}>({parentTitle})</Text>
+                  )}
+                </View>
                 {task.contexts.length > 0 && (
                   <View style={styles.contextBadge}>
                     <Text style={styles.contextText}>
@@ -170,7 +213,7 @@ export default function TaskTreeView({
                 </Text>
               )}
 
-              {taskIsProject && (
+              {taskIsProject && filter !== 'actions' && (
                 <Text style={styles.taskMeta}>
                   {getChildIds(task, tasksMap).length} subtask
                   {getChildIds(task, tasksMap).length !== 1 ? 's' : ''}
@@ -214,7 +257,7 @@ export default function TaskTreeView({
           {filter === 'projects' &&
             'No projects.\nTasks with subtasks are projects.'}
           {filter === 'actions' &&
-            'No actions.\nAdd contexts to tasks to make them actionable.'}
+            'No actionable tasks.\nTasks without children are executable actions.'}
         </Text>
       </View>
     );
@@ -252,13 +295,42 @@ const styles = StyleSheet.create({
     borderColor: '#34C759',
     borderStyle: 'dashed',
   },
+  taskItemCompleted: {
+    opacity: 0.6,
+    backgroundColor: '#f9f9f9',
+  },
   taskContent: {
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
+  checkbox: {
+    padding: 16,
+    paddingRight: 8,
+    justifyContent: 'center',
+  },
+  checkboxInner: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: '#007AFF',
+    backgroundColor: 'white',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: '#007AFF',
+    borderColor: '#007AFF',
+  },
+  checkmark: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
   expandButton: {
     padding: 16,
     paddingRight: 8,
+    paddingLeft: 0,
     justifyContent: 'center',
   },
   expandIcon: {
@@ -278,11 +350,23 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 8,
   },
+  taskTitleContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   taskTitle: {
     fontSize: 17,
     fontWeight: '600',
     color: '#333',
-    flex: 1,
+  },
+  parentTitle: {
+    fontSize: 15,
+    fontWeight: '400',
+    color: '#999',
+    fontStyle: 'italic',
   },
   taskDescription: {
     fontSize: 15,

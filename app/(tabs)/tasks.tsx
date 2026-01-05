@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { getAllTasks, updateTask } from '../../src/services/jsonlStorage';
 import type { GTDTask, TaskId } from '../../src/types/gtd';
-import { isProject, isNextAction } from '../../src/types/gtd';
+import { isProject, isActionable, TaskStatus } from '../../src/types/gtd';
 import TaskEditModal from '../../src/components/TaskEditModal';
 import AddChildTaskModal from '../../src/components/AddChildTaskModal';
 import TaskTreeView from '../../src/components/TaskTreeView';
@@ -108,6 +108,23 @@ export default function TasksScreen() {
     }
   };
 
+  const handleTaskComplete = async (task: GTDTask) => {
+    try {
+      const updatedTask: GTDTask = {
+        ...task,
+        status:
+          task.status === TaskStatus.COMPLETED
+            ? TaskStatus.ACTIVE
+            : TaskStatus.COMPLETED,
+      };
+      await updateTask(updatedTask);
+      await loadTasks();
+    } catch (error) {
+      console.error('Failed to update task status:', error);
+      Alert.alert('Error', 'Failed to update task status');
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.filterContainer}>
@@ -153,7 +170,7 @@ export default function TasksScreen() {
               filter === 'actions' && styles.filterButtonTextActive,
             ]}
           >
-            Actions ({tasks.filter(t => isNextAction(t, tasksMap)).length})
+            Actions ({tasks.filter(t => isActionable(t, tasksMap)).length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -172,6 +189,7 @@ export default function TasksScreen() {
         onTaskPress={handleTaskPress}
         onTaskLongPress={handleTaskLongPress}
         onAddChildPress={handleAddChildPress}
+        onTaskComplete={handleTaskComplete}
         draggedTask={draggedTask}
         onDropOnTask={handleDropOnTask}
       />
