@@ -1,11 +1,12 @@
 import { useState, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { getAllTasks, updateTask, getAllViews } from '../../src/services/jsonlStorage';
 import type { GTDTask, GTDView, TaskId, ViewId } from '../../src/types/gtd';
 import { TaskStatus, DEFAULT_VIEW_ALL, taskMatchesFilter } from '../../src/types/gtd';
 import TaskEditModal from '../../src/components/TaskEditModal';
 import AddChildTaskModal from '../../src/components/AddChildTaskModal';
+import ViewEditModal from '../../src/components/ViewEditModal';
 import TaskTreeView from '../../src/components/TaskTreeView';
 
 /**
@@ -17,8 +18,10 @@ export default function TasksScreen() {
   const [views, setViews] = useState<GTDView[]>([]);
   const [selectedViewId, setSelectedViewId] = useState<ViewId>(DEFAULT_VIEW_ALL);
   const [selectedTask, setSelectedTask] = useState<GTDTask | null>(null);
+  const [viewToEdit, setViewToEdit] = useState<GTDView | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showAddChildModal, setShowAddChildModal] = useState(false);
+  const [showViewEditModal, setShowViewEditModal] = useState(false);
   const [draggedTask, setDraggedTask] = useState<GTDTask | null>(null);
 
   useFocusEffect(
@@ -142,33 +145,55 @@ export default function TasksScreen() {
     }
   };
 
+  const handleNewView = () => {
+    setViewToEdit(null);
+    setShowViewEditModal(true);
+  };
+
+  const handleEditView = () => {
+    if (selectedView) {
+      setViewToEdit(selectedView);
+      setShowViewEditModal(true);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.filterContainer}>
-        {views.map(view => {
-          const viewTasks = tasks.filter(task =>
-            taskMatchesFilter(task, view.filter, tasksMap),
-          );
-          return (
-            <TouchableOpacity
-              key={view.id}
-              style={[
-                styles.filterButton,
-                selectedViewId === view.id && styles.filterButtonActive,
-              ]}
-              onPress={() => setSelectedViewId(view.id)}
-            >
-              <Text
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScrollContent}
+        >
+          {views.map(view => {
+            const viewTasks = tasks.filter(task =>
+              taskMatchesFilter(task, view.filter, tasksMap),
+            );
+            return (
+              <TouchableOpacity
+                key={view.id}
                 style={[
-                  styles.filterButtonText,
-                  selectedViewId === view.id && styles.filterButtonTextActive,
+                  styles.filterButton,
+                  selectedViewId === view.id && styles.filterButtonActive,
                 ]}
+                onPress={() => setSelectedViewId(view.id)}
+                onLongPress={handleEditView}
               >
-                {view.name} ({viewTasks.length})
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+                <Text
+                  style={[
+                    styles.filterButtonText,
+                    selectedViewId === view.id && styles.filterButtonTextActive,
+                  ]}
+                >
+                  {view.name} ({viewTasks.length})
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+          <TouchableOpacity style={styles.addViewButton} onPress={handleNewView}>
+            <Text style={styles.addViewButtonText}>+ New View</Text>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
 
       {draggedTask && (
@@ -209,6 +234,16 @@ export default function TasksScreen() {
         }}
         onTaskAdded={loadData}
       />
+
+      <ViewEditModal
+        visible={showViewEditModal}
+        view={viewToEdit}
+        onClose={() => {
+          setShowViewEditModal(false);
+          setViewToEdit(null);
+        }}
+        onViewChanged={loadData}
+      />
     </View>
   );
 }
@@ -239,15 +274,15 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   filterContainer: {
-    flexDirection: 'row',
-    padding: 12,
     backgroundColor: 'white',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
+  },
+  filterScrollContent: {
+    padding: 12,
     gap: 8,
   },
   filterButton: {
-    flex: 1,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 8,
@@ -255,6 +290,7 @@ const styles = StyleSheet.create({
     borderColor: '#ddd',
     backgroundColor: 'white',
     alignItems: 'center',
+    minWidth: 100,
   },
   filterButtonActive: {
     backgroundColor: '#007AFF',
@@ -267,6 +303,23 @@ const styles = StyleSheet.create({
   },
   filterButtonTextActive: {
     color: 'white',
+  },
+  addViewButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#007AFF',
+    borderStyle: 'dashed',
+    backgroundColor: '#007AFF10',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 100,
+  },
+  addViewButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#007AFF',
   },
   dragBanner: {
     backgroundColor: '#FFB800',
