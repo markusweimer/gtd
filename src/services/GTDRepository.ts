@@ -322,7 +322,8 @@ export class GTDRepository implements IGTDRepository {
 
   async getAllContexts(): Promise<GTDContext[]> {
     const cache = await this.getCache();
-    return Array.from(cache.contexts.values());
+    // Filter out deleted contexts (empty name)
+    return Array.from(cache.contexts.values()).filter(ctx => ctx.name !== '');
   }
 
   async createContext(id: ContextId, name: string, icon?: string): Promise<GTDContext> {
@@ -340,10 +341,30 @@ export class GTDRepository implements IGTDRepository {
     await this.appendEntity(this.contextToEntity(context));
   }
 
-  async deleteContext(_contextId: ContextId): Promise<void> {
-    // For contexts, we could implement a similar tombstone pattern
-    // For now, we'll just note that this should check for dependencies first
-    throw new Error('Context deletion not yet implemented');
+  async deleteContext(contextId: ContextId): Promise<void> {
+    const cache = await this.getCache();
+    const context = cache.contexts.get(contextId);
+    if (!context) {
+      throw new Error(`Context not found: ${contextId}`);
+    }
+
+    // Check if any tasks use this context
+    const tasksUsingContext = Array.from(cache.tasks.values()).filter(
+      task => task.contexts.includes(contextId)
+    );
+    if (tasksUsingContext.length > 0) {
+      throw new Error(
+        `Cannot delete context "${context.name}": ${tasksUsingContext.length} task(s) are using it`
+      );
+    }
+
+    // Delete by writing a tombstone (empty name)
+    const tombstone: GTDContext = {
+      id: contextId,
+      name: '',
+      icon: undefined,
+    };
+    await this.appendEntity(this.contextToEntity(tombstone));
   }
 
   // ============================================================================

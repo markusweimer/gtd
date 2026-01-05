@@ -29,6 +29,14 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="contexts"
+        options={{
+          title: 'Contexts',
+          tabBarLabel: 'Contexts',
+          headerTitle: 'Contexts',
+        }}
+      />
+      <Tabs.Screen
         name="more"
         options={{
           title: 'More',

@@ -156,6 +156,14 @@ export const getAllContexts = async (): Promise<GTDContext[]> => {
   return getRepository().getAllContexts();
 };
 
+/**
+ * Delete a context by ID
+ * @throws Error if context is in use by any tasks
+ */
+export const deleteContext = async (contextId: ContextId): Promise<void> => {
+  return getRepository().deleteContext(contextId);
+};
+
 // ============================================================================
 // View Operations
 // ============================================================================
