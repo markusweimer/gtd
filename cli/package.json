@@ -17,6 +17,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@gtd/shared": "file:../packages/shared",
     "commander": "^13.0.0",
     "chalk": "^5.4.0"
   },
