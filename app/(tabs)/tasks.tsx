@@ -1,17 +1,24 @@
 import { useState, useCallback, useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { getAllTasks } from '../../src/services/jsonlStorage';
+import { getAllTasks, updateTask } from '../../src/services/jsonlStorage';
 import type { GTDTask, TaskId } from '../../src/types/gtd';
-import { isProject, isNextAction, getChildIds } from '../../src/types/gtd';
+import { isProject, isNextAction } from '../../src/types/gtd';
+import TaskEditModal from '../../src/components/TaskEditModal';
+import AddChildTaskModal from '../../src/components/AddChildTaskModal';
+import TaskTreeView from '../../src/components/TaskTreeView';
 
 /**
  * Tasks Screen
- * Shows all tasks in a hierarchical view
+ * Shows all tasks in a hierarchical tree view with collapse/expand capabilities
  */
 export default function TasksScreen() {
   const [tasks, setTasks] = useState<GTDTask[]>([]);
   const [filter, setFilter] = useState<'all' | 'projects' | 'actions'>('all');
+  const [selectedTask, setSelectedTask] = useState<GTDTask | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showAddChildModal, setShowAddChildModal] = useState(false);
+  const [draggedTask, setDraggedTask] = useState<GTDTask | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -35,45 +42,70 @@ export default function TasksScreen() {
     return map;
   }, [tasks]);
 
-  const filteredTasks = tasks.filter(task => {
-    if (filter === 'projects') return isProject(task, tasksMap);
-    if (filter === 'actions') return isNextAction(task, tasksMap);
-    return true;
-  });
+  const handleTaskPress = (task: GTDTask) => {
+    setSelectedTask(task);
+    setShowEditModal(true);
+  };
 
-  const renderTask = ({ item }: { item: GTDTask }) => {
-    const taskIsProject = isProject(item, tasksMap);
-    const taskIsAction = isNextAction(item, tasksMap);
+  const handleAddChildPress = (task: GTDTask) => {
+    setSelectedTask(task);
+    setShowAddChildModal(true);
+  };
 
-    return (
-      <TouchableOpacity style={styles.taskItem}>
-        <View style={styles.taskHeader}>
-          <Text style={styles.taskTitle}>
-            {taskIsProject && '📁 '}
-            {taskIsAction && '✓ '}
-            {item.title}
-          </Text>
-          {item.contexts.length > 0 && (
-            <View style={styles.contextBadge}>
-              <Text style={styles.contextText}>
-                {item.contexts.join(', ')}
-              </Text>
-            </View>
-          )}
-        </View>
-        {item.description && (
-          <Text style={styles.taskDescription} numberOfLines={2}>
-            {item.description}
-          </Text>
-        )}
-        {taskIsProject && (
-          <Text style={styles.taskMeta}>
-            {getChildIds(item, tasksMap).length} subtask
-            {getChildIds(item, tasksMap).length !== 1 ? 's' : ''}
-          </Text>
-        )}
-      </TouchableOpacity>
+  const handleTaskLongPress = (task: GTDTask) => {
+    // Start drag operation
+    setDraggedTask(task);
+    Alert.alert(
+      'Reparent Task',
+      `"${task.title}" is ready to be moved. Tap on another task to make it the parent, or tap Cancel.`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+          onPress: () => setDraggedTask(null),
+        },
+      ],
     );
+  };
+
+  const handleDropOnTask = async (targetTask: GTDTask) => {
+    if (!draggedTask) return;
+
+    if (draggedTask.id === targetTask.id) {
+      Alert.alert('Error', 'Cannot make a task its own parent');
+      setDraggedTask(null);
+      return;
+    }
+
+    // Check for circular reference
+    const targetIsDescendant = getDescendantIds(draggedTask, tasksMap).includes(
+      targetTask.id,
+    );
+    if (targetIsDescendant) {
+      Alert.alert(
+        'Error',
+        'Cannot move a task under one of its descendants (this would create a circular reference)',
+      );
+      setDraggedTask(null);
+      return;
+    }
+
+    try {
+      const updatedTask: GTDTask = {
+        ...draggedTask,
+        parentId: targetTask.id,
+      };
+      await updateTask(updatedTask);
+      await loadTasks();
+      Alert.alert(
+        'Success',
+        `"${draggedTask.title}" is now a subtask of "${targetTask.title}"`,
+      );
+      setDraggedTask(null);
+    } catch (error) {
+      console.error('Failed to reparent task:', error);
+      Alert.alert('Error', 'Failed to reparent task');
+    }
   };
 
   return (
@@ -126,24 +158,65 @@ export default function TasksScreen() {
         </TouchableOpacity>
       </View>
 
-      {filteredTasks.length === 0 ? (
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyStateText}>
-            {filter === 'all' && 'No tasks yet.\nProcess your inbox items to create tasks.'}
-            {filter === 'projects' && 'No projects.\nTasks with subtasks are projects.'}
-            {filter === 'actions' && 'No actions.\nAdd contexts to tasks to make them actionable.'}
+      {draggedTask && (
+        <View style={styles.dragBanner}>
+          <Text style={styles.dragBannerText}>
+            Moving: &ldquo;{draggedTask.title}&rdquo; - Tap a task to make it the parent
           </Text>
         </View>
-      ) : (
-        <FlatList
-          data={filteredTasks}
-          keyExtractor={item => item.id}
-          renderItem={renderTask}
-          contentContainerStyle={styles.listContent}
-        />
       )}
+
+      <TaskTreeView
+        tasks={tasks}
+        filter={filter}
+        onTaskPress={handleTaskPress}
+        onTaskLongPress={handleTaskLongPress}
+        onAddChildPress={handleAddChildPress}
+        draggedTask={draggedTask}
+        onDropOnTask={handleDropOnTask}
+      />
+
+      <TaskEditModal
+        visible={showEditModal}
+        task={selectedTask}
+        onClose={() => {
+          setShowEditModal(false);
+          setSelectedTask(null);
+        }}
+        onTaskUpdated={loadTasks}
+      />
+
+      <AddChildTaskModal
+        visible={showAddChildModal}
+        parentTask={selectedTask}
+        onClose={() => {
+          setShowAddChildModal(false);
+          setSelectedTask(null);
+        }}
+        onTaskAdded={loadTasks}
+      />
     </View>
   );
+}
+
+// Helper function to get all descendant IDs
+function getDescendantIds(
+  task: GTDTask,
+  allTasks: Map<TaskId, GTDTask>,
+): TaskId[] {
+  const descendants: TaskId[] = [];
+
+  function collectDescendants(taskId: TaskId) {
+    for (const [id, t] of allTasks.entries()) {
+      if (t.parentId === taskId) {
+        descendants.push(id);
+        collectDescendants(id);
+      }
+    }
+  }
+
+  collectDescendants(task.id);
+  return descendants;
 }
 
 const styles = StyleSheet.create({
@@ -181,61 +254,14 @@ const styles = StyleSheet.create({
   filterButtonTextActive: {
     color: 'white',
   },
-  listContent: {
-    padding: 16,
+  dragBanner: {
+    backgroundColor: '#FFB800',
+    padding: 12,
   },
-  taskItem: {
-    backgroundColor: 'white',
-    padding: 16,
-    borderRadius: 8,
-    marginBottom: 12,
-    borderLeftWidth: 4,
-    borderLeftColor: '#007AFF',
-  },
-  taskHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  taskTitle: {
-    fontSize: 17,
+  dragBannerText: {
+    color: 'white',
+    fontSize: 14,
     fontWeight: '600',
-    color: '#333',
-    flex: 1,
-  },
-  taskDescription: {
-    fontSize: 15,
-    color: '#666',
-    lineHeight: 20,
-    marginBottom: 8,
-  },
-  taskMeta: {
-    fontSize: 13,
-    color: '#999',
-  },
-  contextBadge: {
-    backgroundColor: '#007AFF20',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    marginLeft: 8,
-  },
-  contextText: {
-    fontSize: 12,
-    color: '#007AFF',
-    fontWeight: '600',
-  },
-  emptyState: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  emptyStateText: {
-    fontSize: 16,
-    color: '#999',
     textAlign: 'center',
-    lineHeight: 24,
   },
 });

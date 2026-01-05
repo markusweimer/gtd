@@ -81,6 +81,7 @@ export default function InboxScreen() {
         <TextInput
           style={styles.input}
           placeholder="What's on your mind?"
+          placeholderTextColor="#999"
           value={inboxText}
           onChangeText={setInboxText}
           multiline

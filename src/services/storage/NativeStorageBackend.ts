@@ -26,7 +26,7 @@ export class NativeStorageBackend implements IStorageBackend {
   async read(): Promise<string> {
     try {
       return await readAsStringAsync(this.dbPath);
-    } catch (error) {
+    } catch (_error) {
       // File doesn't exist yet
       return '';
     }
@@ -43,8 +43,9 @@ export class NativeStorageBackend implements IStorageBackend {
         return 0;
       }
       // FileInfo has size property when file exists, but TypeScript doesn't know this
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (info as any).size || 0;
-    } catch (error) {
+    } catch (_error) {
       return 0;
     }
   }

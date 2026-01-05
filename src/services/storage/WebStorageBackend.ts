@@ -5,6 +5,9 @@ import type { IStorageBackend } from './IStorageBackend';
 
 const WEB_STORAGE_KEY = 'gtd-database-jsonl';
 
+// Browser globals - disabled eslint checks for web APIs
+/* global localStorage, Blob */
+
 export class WebStorageBackend implements IStorageBackend {
   async read(): Promise<string> {
     try {

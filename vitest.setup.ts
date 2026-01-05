@@ -1,14 +1,20 @@
 /**
  * Vitest setup file - runs before all tests
  */
-import { vi, beforeEach } from 'vitest';
+import { vi } from 'vitest';
+
+interface PlatformSelectOptions {
+  ios?: unknown;
+  android?: unknown;
+  default?: unknown;
+}
 
 // Hoist mocks to ensure they're applied before any imports
 vi.mock('react-native', async () => {
   return {
     Platform: {
       OS: 'ios', // Test as native platform
-      select: (options: any) => options.ios || options.default,
+      select: (options: PlatformSelectOptions) => options.ios || options.default,
     },
   };
 });

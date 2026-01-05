@@ -15,7 +15,6 @@ import {
   getAllContexts,
   getInboxItems,
   addToInbox,
-  type GTDDatabase,
 } from './jsonlStorage';
 import { TaskStatus, INBOX_PARENT_ID } from '../types/gtd';
 import type { GTDTask, GTDContext } from '../types/gtd';

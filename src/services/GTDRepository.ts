@@ -290,7 +290,7 @@ export class GTDRepository implements IGTDRepository {
     await this.appendEntity(this.contextToEntity(context));
   }
 
-  async deleteContext(contextId: ContextId): Promise<void> {
+  async deleteContext(_contextId: ContextId): Promise<void> {
     // For contexts, we could implement a similar tombstone pattern
     // For now, we'll just note that this should check for dependencies first
     throw new Error('Context deletion not yet implemented');
