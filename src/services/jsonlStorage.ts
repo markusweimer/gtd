@@ -157,6 +157,13 @@ export const getAllContexts = async (): Promise<GTDContext[]> => {
 };
 
 /**
+ * Get the set of explicitly defined context IDs (not ad-hoc ones from tasks)
+ */
+export const getDefinedContextIds = async (): Promise<Set<ContextId>> => {
+  return getRepository().getDefinedContextIds();
+};
+
+/**
  * Delete a context by ID
  * @throws Error if context is in use by any tasks
  */

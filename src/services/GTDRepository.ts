@@ -322,8 +322,56 @@ export class GTDRepository implements IGTDRepository {
 
   async getAllContexts(): Promise<GTDContext[]> {
     const cache = await this.getCache();
-    // Filter out deleted contexts (empty name)
-    return Array.from(cache.contexts.values()).filter(ctx => ctx.name !== '');
+    
+    // Get all explicitly defined contexts (excluding deleted ones)
+    const definedContexts = new Map<ContextId, GTDContext>();
+    for (const ctx of cache.contexts.values()) {
+      if (ctx.name !== '') {
+        definedContexts.set(ctx.id, ctx);
+      }
+    }
+
+    // Find all context IDs used in tasks
+    const usedContextIds = new Set<ContextId>();
+    for (const task of cache.tasks.values()) {
+      if (task.title !== '') { // Skip deleted tasks
+        for (const contextId of task.contexts) {
+          usedContextIds.add(contextId);
+        }
+      }
+    }
+
+    // Create placeholder entries for ad-hoc contexts (used in tasks but not explicitly defined)
+    const allContexts: GTDContext[] = Array.from(definedContexts.values());
+    for (const contextId of usedContextIds) {
+      if (!definedContexts.has(contextId)) {
+        // Generate a display name from the ID (remove @ prefix, capitalize)
+        const name = contextId.startsWith('@') 
+          ? contextId.slice(1).charAt(0).toUpperCase() + contextId.slice(2)
+          : contextId;
+        allContexts.push({
+          id: contextId,
+          name,
+          icon: undefined,
+        });
+      }
+    }
+
+    return allContexts;
+  }
+
+  /**
+   * Get the set of explicitly defined context IDs (contexts that have been formally created)
+   */
+  async getDefinedContextIds(): Promise<Set<ContextId>> {
+    const cache = await this.getCache();
+    const definedIds = new Set<ContextId>();
+    for (const ctx of cache.contexts.values()) {
+      if (ctx.name !== '') {
+        definedIds.add(ctx.id);
+      }
+    }
+    return definedIds;
   }
 
   async createContext(id: ContextId, name: string, icon?: string): Promise<GTDContext> {

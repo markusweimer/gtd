@@ -14,6 +14,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import {
   getAllContexts,
+  getDefinedContextIds,
   createContext,
   saveContext,
   deleteContext,
@@ -26,6 +27,7 @@ import type { GTDContext, ContextId } from '../../src/types/gtd';
  */
 export default function ContextsScreen() {
   const [contexts, setContexts] = useState<GTDContext[]>([]);
+  const [definedIds, setDefinedIds] = useState<Set<ContextId>>(new Set());
   const [showModal, setShowModal] = useState(false);
   const [editingContext, setEditingContext] = useState<GTDContext | null>(null);
   const [contextId, setContextId] = useState('');
@@ -41,7 +43,11 @@ export default function ContextsScreen() {
 
   const loadContexts = async () => {
     try {
-      const allContexts = await getAllContexts();
+      const [allContexts, defined] = await Promise.all([
+        getAllContexts(),
+        getDefinedContextIds(),
+      ]);
+      setDefinedIds(defined);
       // Sort alphabetically by name
       setContexts(allContexts.sort((a, b) => a.name.localeCompare(b.name)));
     } catch (error) {
@@ -148,27 +154,38 @@ export default function ContextsScreen() {
     );
   };
 
-  const renderContext = ({ item }: { item: GTDContext }) => (
-    <TouchableOpacity
-      style={styles.contextItem}
-      onPress={() => openEditModal(item)}
-      onLongPress={() => handleDelete(item)}
-    >
-      <View style={styles.contextIcon}>
-        <Text style={styles.contextIconText}>{item.icon || '🏷️'}</Text>
-      </View>
-      <View style={styles.contextInfo}>
-        <Text style={styles.contextName}>{item.name}</Text>
-        <Text style={styles.contextId}>{item.id}</Text>
-      </View>
+  const renderContext = ({ item }: { item: GTDContext }) => {
+    const isAdHoc = !definedIds.has(item.id);
+    
+    return (
       <TouchableOpacity
-        style={styles.deleteButton}
-        onPress={() => handleDelete(item)}
+        style={[styles.contextItem, isAdHoc && styles.contextItemAdHoc]}
+        onPress={() => openEditModal(item)}
+        onLongPress={() => handleDelete(item)}
       >
-        <Text style={styles.deleteButtonText}>×</Text>
+        <View style={[styles.contextIcon, isAdHoc && styles.contextIconAdHoc]}>
+          <Text style={styles.contextIconText}>{item.icon || '🏷️'}</Text>
+        </View>
+        <View style={styles.contextInfo}>
+          <View style={styles.contextNameRow}>
+            <Text style={styles.contextName}>{item.name}</Text>
+            {isAdHoc && (
+              <View style={styles.adHocBadge}>
+                <Text style={styles.adHocBadgeText}>ad-hoc</Text>
+              </View>
+            )}
+          </View>
+          <Text style={styles.contextId}>{item.id}</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.deleteButton}
+          onPress={() => handleDelete(item)}
+        >
+          <Text style={styles.deleteButtonText}>×</Text>
+        </TouchableOpacity>
       </TouchableOpacity>
-    </TouchableOpacity>
-  );
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -322,6 +339,11 @@ const styles = StyleSheet.create({
   contextInfo: {
     flex: 1,
   },
+  contextNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   contextName: {
     fontSize: 17,
     fontWeight: '600',
@@ -331,6 +353,29 @@ const styles = StyleSheet.create({
   contextId: {
     fontSize: 14,
     color: '#666',
+  },
+  contextItemAdHoc: {
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderStyle: 'dashed',
+    backgroundColor: '#fafafa',
+  },
+  contextIconAdHoc: {
+    backgroundColor: '#f5f5f5',
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderStyle: 'dashed',
+  },
+  adHocBadge: {
+    backgroundColor: '#f0f0f0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  adHocBadgeText: {
+    fontSize: 11,
+    color: '#888',
+    fontWeight: '500',
   },
   deleteButton: {
     width: 32,
