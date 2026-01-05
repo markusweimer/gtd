@@ -1,10 +1,70 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, Alert } from 'react-native';
+import { exportDatabase, getDatabaseStats, getDatabasePath } from '../../src/services/jsonlStorage';
+
+/**
+ * Download database content as a file (web) or share (native)
+ */
+async function downloadDatabase(): Promise<void> {
+  try {
+    const content = await exportDatabase();
+    const stats = await getDatabaseStats();
+    const filename = `gtd-backup-${new Date().toISOString().split('T')[0]}.jsonl`;
+
+    if (Platform.OS === 'web') {
+      // Web: Create and trigger download
+      const blob = new Blob([content], { type: 'application/jsonl' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      Alert.alert(
+        'Download Started',
+        `Downloading ${filename}\n\n${stats.tasks} tasks, ${stats.contexts} contexts`,
+      );
+    } else {
+      // Native: Use expo-sharing
+      const { shareAsync } = await import('expo-sharing');
+      const FileSystem = await import('expo-file-system/legacy');
+      
+      if (!FileSystem.cacheDirectory) {
+        throw new Error('Cache directory not available');
+      }
+      
+      const tempPath = `${FileSystem.cacheDirectory}${filename}`;
+      await FileSystem.writeAsStringAsync(tempPath, content);
+      await shareAsync(tempPath, {
+        mimeType: 'application/jsonl',
+        dialogTitle: 'Export GTD Database',
+        UTI: 'public.json',
+      });
+    }
+  } catch (error) {
+    console.error('Failed to export database:', error);
+    Alert.alert('Export Failed', 'Could not export the database. Please try again.');
+  }
+}
 
 /**
  * More Screen
  * Access to additional GTD lists and settings
  */
 export default function MoreScreen() {
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      await downloadDatabase();
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const lists = [
     {
       title: 'Contexts',
@@ -66,6 +126,33 @@ export default function MoreScreen() {
           </Text>
         </View>
       </TouchableOpacity>
+
+      <Text style={[styles.header, styles.headerMarginTop]}>Data</Text>
+      <TouchableOpacity 
+        style={[styles.listItem, isExporting && styles.listItemDisabled]} 
+        onPress={handleExport}
+        disabled={isExporting}
+      >
+        <Text style={styles.listIcon}>📥</Text>
+        <View style={styles.listInfo}>
+          <Text style={styles.listTitle}>
+            {isExporting ? 'Exporting...' : 'Export Database'}
+          </Text>
+          <Text style={styles.listDescription}>
+            Download your GTD data as a JSONL file
+          </Text>
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.listItem}>
+        <Text style={styles.listIcon}>📍</Text>
+        <View style={styles.listInfo}>
+          <Text style={styles.listTitle}>Database Location</Text>
+          <Text style={[styles.listDescription, styles.pathText]} numberOfLines={2}>
+            {getDatabasePath()}
+          </Text>
+        </View>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -111,5 +198,12 @@ const styles = StyleSheet.create({
   listDescription: {
     fontSize: 14,
     color: '#666',
+  },
+  listItemDisabled: {
+    opacity: 0.6,
+  },
+  pathText: {
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontSize: 12,
   },
 });

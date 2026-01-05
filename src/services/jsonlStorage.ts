@@ -215,6 +215,38 @@ export const compactIfNeeded = async (): Promise<boolean> => {
 };
 
 // ============================================================================
+// Export/Download
+// ============================================================================
+
+/**
+ * Get the raw database content for export/download
+ * Returns the JSONL content as a string
+ */
+export const exportDatabase = async (): Promise<string> => {
+  return getRepository().exportRawContent();
+};
+
+/**
+ * Get database statistics for display
+ */
+export const getDatabaseStats = async (): Promise<{
+  tasks: number;
+  contexts: number;
+  sizeBytes: number;
+}> => {
+  const [tasks, contexts] = await Promise.all([
+    getRepository().getAllTasks(),
+    getRepository().getAllContexts(),
+  ]);
+  const content = await getRepository().exportRawContent();
+  return {
+    tasks: tasks.length,
+    contexts: contexts.length,
+    sizeBytes: new Blob([content]).size,
+  };
+};
+
+// ============================================================================
 // Testing Support
 // ============================================================================
 
@@ -225,4 +257,3 @@ export const compactIfNeeded = async (): Promise<boolean> => {
 export const _resetRepository = (): void => {
   repository = null;
 };
-

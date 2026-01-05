@@ -463,4 +463,35 @@ export class GTDRepository implements IGTDRepository {
 
     return false;
   }
+
+  /**
+   * Export the raw database content for download/backup
+   * Returns the compacted JSONL content (latest state only)
+   */
+  async exportRawContent(): Promise<string> {
+    const cache = await this.getCache();
+    let content = '';
+
+    // Export all tasks
+    for (const task of cache.tasks.values()) {
+      if (!task.title) continue; // Skip deleted tasks
+      const entity = this.taskToEntity(task);
+      content += JSON.stringify(entity) + '\n';
+    }
+
+    // Export all contexts
+    for (const context of cache.contexts.values()) {
+      const entity = this.contextToEntity(context);
+      content += JSON.stringify(entity) + '\n';
+    }
+
+    // Export custom views (not default views)
+    for (const view of cache.views.values()) {
+      if (!view.name || view.id.startsWith('__VIEW_')) continue;
+      const entity = this.viewToEntity(view);
+      content += JSON.stringify(entity) + '\n';
+    }
+
+    return content;
+  }
 }
