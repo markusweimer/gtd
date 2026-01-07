@@ -20,7 +20,6 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { resolveDatabasePath, describeSource } from './utils/db-discovery.js';
-import { NodeStorageBackend } from './storage/NodeStorageBackend.js';
 import { GTDDatabase } from './storage/GTDDatabase.js';
 import type { OutputOptions } from './utils/output.js';
 import { outputError } from './utils/output.js';
@@ -94,8 +93,7 @@ async function getDatabase(): Promise<GTDDatabase> {
     console.log(chalk.dim(`Using database: ${resolved.path} (${describeSource(resolved.source)})`));
   }
 
-  const storage = new NodeStorageBackend(resolved.path);
-  return new GTDDatabase(storage);
+  return new GTDDatabase(resolved.path);
 }
 
 /**

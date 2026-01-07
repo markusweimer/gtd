@@ -1,0 +1,35 @@
+{
+  "name": "@gtd/store",
+  "version": "1.0.0",
+  "description": "Local-first sync-enabled data store for GTD",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "@gtd/shared": "file:../shared",
+    "chokidar": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.2",
+    "vitest": "^4.0.16"
+  },
+  "files": [
+    "dist"
+  ],
+  "keywords": ["gtd", "crdt", "sync", "local-first"],
+  "license": "MIT"
+}

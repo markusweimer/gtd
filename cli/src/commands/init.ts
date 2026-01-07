@@ -9,7 +9,6 @@ import * as path from 'node:path';
 import type { Command } from 'commander';
 import type { OutputOptions } from '../utils/output.js';
 import { output, outputError } from '../utils/output.js';
-import { NodeStorageBackend } from '../storage/NodeStorageBackend.js';
 import { GTDDatabase } from '../storage/GTDDatabase.js';
 
 const DEFAULT_CONTEXTS = [
@@ -52,10 +51,8 @@ export function registerInitCommand(
         }
 
         // Create the database
-        const storage = new NodeStorageBackend(dbPath);
-        await storage.initialize();
-        
-        const db = new GTDDatabase(storage);
+        const db = new GTDDatabase(dbPath);
+        await db.initialize();
 
         // Create default contexts if not disabled
         const createdContexts = [];

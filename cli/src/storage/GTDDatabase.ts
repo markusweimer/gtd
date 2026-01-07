@@ -1,67 +1,28 @@
 /**
  * GTD Database Operations for CLI
  * 
- * Handles JSONL parsing, entity management, and CRUD operations.
- * Designed for both human and AI agent usage.
+ * This is a CLI-specific wrapper around @gtd/store that provides
+ * compatibility with the existing CLI commands while using the
+ * sync-enabled store backend.
  */
 
-import type { IStorageBackend } from './NodeStorageBackend.js';
+import {
+  GTDStore,
+  FileStorage,
+  NoOpSync,
+  FileSync,
+  generateDeviceId,
+  type CreateTaskOptions as StoreCreateTaskOptions,
+} from '@gtd/store';
 import {
   type GTDTask,
   type GTDContext,
   type GTDView,
   type TaskId,
   type ContextId,
-  type ViewId,
   TaskStatus,
   INBOX_PARENT_ID,
-} from '../types/gtd.js';
-
-/**
- * Entity types for JSONL discrimination
- */
-type EntityType = 'task' | 'context' | 'view';
-
-interface TaskEntity {
-  type: 'task';
-  id: TaskId;
-  title: string;
-  description?: string | undefined;
-  parentId?: TaskId | undefined;
-  contexts: ContextId[];
-  tags?: string[] | undefined;
-  status: TaskStatus;
-  _deleted?: boolean | undefined;
-}
-
-interface ContextEntity {
-  type: 'context';
-  id: ContextId;
-  name: string;
-  icon?: string | undefined;
-  _deleted?: boolean | undefined;
-}
-
-interface ViewEntity {
-  type: 'view';
-  id: ViewId;
-  name: string;
-  filter: GTDView['filter'];
-  icon?: string | undefined;
-  order: number;
-  _deleted?: boolean | undefined;
-}
-
-type Entity = TaskEntity | ContextEntity | ViewEntity;
-
-/**
- * In-memory database cache
- */
-interface DatabaseCache {
-  tasks: Map<TaskId, GTDTask>;
-  contexts: Map<ContextId, GTDContext>;
-  views: Map<ViewId, GTDView>;
-}
+} from '@gtd/shared';
 
 /**
  * Options for creating a new task
@@ -75,124 +36,74 @@ export interface CreateTaskOptions {
 }
 
 /**
+ * Options for database initialization
+ */
+export interface GTDDatabaseOptions {
+  /** Path to the JSONL database file */
+  path: string;
+  /** Optional: Path to sync folder (enables file-based sync) */
+  syncFolder?: string;
+}
+
+/**
  * GTD Database class for CLI operations
+ * 
+ * Wraps @gtd/store to provide the API expected by CLI commands.
  */
 export class GTDDatabase {
-  private storage: IStorageBackend;
-  private cache: DatabaseCache | null = null;
+  private store: GTDStore;
+  private path: string;
+  private initialized = false;
 
-  constructor(storage: IStorageBackend) {
-    this.storage = storage;
+  constructor(options: GTDDatabaseOptions | string) {
+    // Handle both new options object and legacy string path
+    const opts = typeof options === 'string' ? { path: options } : options;
+    this.path = opts.path;
+
+    const storage = new FileStorage(opts.path);
+    const sync = opts.syncFolder 
+      ? new FileSync({ syncFolder: opts.syncFolder, deviceId: generateDeviceId() })
+      : new NoOpSync();
+
+    this.store = new GTDStore({ storage, sync });
   }
 
   /**
    * Get storage location for display
    */
   getLocation(): string {
-    return this.storage.getLocation();
+    return this.path;
   }
 
   /**
    * Check if database exists
    */
   async exists(): Promise<boolean> {
-    return this.storage.exists();
+    const fs = await import('node:fs/promises');
+    try {
+      await fs.access(this.path);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
    * Initialize the database
    */
   async initialize(): Promise<void> {
-    await this.storage.initialize();
+    if (!this.initialized) {
+      await this.store.initialize();
+      this.initialized = true;
+    }
   }
 
   /**
-   * Load and parse the database, building the cache
+   * Close the database (cleanup resources)
    */
-  private async loadCache(): Promise<DatabaseCache> {
-    if (this.cache) {
-      return this.cache;
-    }
-
-    const content = await this.storage.read();
-    const cache: DatabaseCache = {
-      tasks: new Map(),
-      contexts: new Map(),
-      views: new Map(),
-    };
-
-    if (!content.trim()) {
-      this.cache = cache;
-      return cache;
-    }
-
-    const lines = content.split('\n').filter(line => line.trim());
-
-    for (const line of lines) {
-      try {
-        const entity = JSON.parse(line) as Entity;
-        
-        if (entity.type === 'task') {
-          if (entity._deleted) {
-            cache.tasks.delete(entity.id);
-          } else {
-            cache.tasks.set(entity.id, {
-              id: entity.id,
-              title: entity.title,
-              description: entity.description,
-              parentId: entity.parentId,
-              contexts: entity.contexts,
-              tags: entity.tags,
-              status: entity.status,
-            });
-          }
-        } else if (entity.type === 'context') {
-          if (entity._deleted) {
-            cache.contexts.delete(entity.id);
-          } else {
-            cache.contexts.set(entity.id, {
-              id: entity.id,
-              name: entity.name,
-              icon: entity.icon,
-            });
-          }
-        } else if (entity.type === 'view') {
-          if (entity._deleted) {
-            cache.views.delete(entity.id);
-          } else {
-            cache.views.set(entity.id, {
-              id: entity.id,
-              name: entity.name,
-              filter: entity.filter,
-              icon: entity.icon,
-              order: entity.order,
-            });
-          }
-        }
-      } catch {
-        // Skip malformed lines
-        console.error(`Warning: Skipping malformed JSONL line: ${line.substring(0, 50)}...`);
-      }
-    }
-
-    this.cache = cache;
-    return cache;
-  }
-
-  /**
-   * Invalidate cache (force reload on next operation)
-   */
-  invalidateCache(): void {
-    this.cache = null;
-  }
-
-  /**
-   * Append an entity to the JSONL file
-   */
-  private async appendEntity(entity: Entity): Promise<void> {
-    const line = JSON.stringify(entity);
-    await this.storage.append(line);
-    this.invalidateCache();
+  async close(): Promise<void> {
+    await this.store.close();
+    this.initialized = false;
   }
 
   // ============================================================================
@@ -200,75 +111,44 @@ export class GTDDatabase {
   // ============================================================================
 
   async getAllTasks(): Promise<GTDTask[]> {
-    const cache = await this.loadCache();
-    return Array.from(cache.tasks.values());
+    await this.ensureInitialized();
+    return this.store.getAllTasks();
   }
 
   async getTask(taskId: TaskId): Promise<GTDTask | undefined> {
-    const cache = await this.loadCache();
-    return cache.tasks.get(taskId);
+    await this.ensureInitialized();
+    const task = await this.store.getTask(taskId);
+    return task ?? undefined;
   }
 
   async getInboxItems(): Promise<GTDTask[]> {
-    const cache = await this.loadCache();
-    return Array.from(cache.tasks.values()).filter(
-      task => task.parentId === INBOX_PARENT_ID
-    );
+    await this.ensureInitialized();
+    return this.store.getInboxItems();
   }
 
   async createTask(title: string, options: CreateTaskOptions = {}): Promise<GTDTask> {
-    const task: GTDTask = {
-      id: `task-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-      title,
-      description: options.description,
-      parentId: options.parentId,
-      contexts: options.contexts ?? [],
-      tags: options.tags,
-      status: options.status ?? TaskStatus.ACTIVE,
-    };
-
-    const entity: TaskEntity = {
-      type: 'task',
-      ...task,
-    };
-
-    await this.appendEntity(entity);
-    return task;
+    await this.ensureInitialized();
+    return this.store.createTask(title, options as StoreCreateTaskOptions);
   }
 
   async addToInbox(title: string): Promise<GTDTask> {
-    return this.createTask(title, { parentId: INBOX_PARENT_ID });
+    await this.ensureInitialized();
+    return this.store.addToInbox(title);
   }
 
   async updateTask(task: GTDTask): Promise<void> {
-    const entity: TaskEntity = {
-      type: 'task',
-      ...task,
-    };
-    await this.appendEntity(entity);
+    await this.ensureInitialized();
+    await this.store.updateTask(task);
   }
 
-  async deleteTask(taskId: TaskId): Promise<void> {
-    const cache = await this.loadCache();
-    const task = cache.tasks.get(taskId);
-    if (!task) {
-      throw new Error(`Task not found: ${taskId}`);
-    }
-
-    const entity: TaskEntity = {
-      type: 'task',
-      id: taskId,
-      title: task.title,
-      contexts: task.contexts,
-      status: task.status,
-      _deleted: true,
-    };
-    await this.appendEntity(entity);
+  async deleteTask(taskId: TaskId, deleteChildren = false): Promise<void> {
+    await this.ensureInitialized();
+    await this.store.deleteTask(taskId, deleteChildren);
   }
 
   async completeTask(taskId: TaskId): Promise<GTDTask> {
-    const cache = await this.loadCache();
-    const task = cache.tasks.get(taskId);
+    await this.ensureInitialized();
+    const task = await this.store.getTask(taskId);
     if (!task) {
       throw new Error(`Task not found: ${taskId}`);
     }
@@ -277,7 +157,7 @@ export class GTDDatabase {
       ...task,
       status: TaskStatus.COMPLETED,
     };
-    await this.updateTask(updatedTask);
+    await this.store.updateTask(updatedTask);
     return updatedTask;
   }
 
@@ -286,23 +166,19 @@ export class GTDDatabase {
   // ============================================================================
 
   async getAllContexts(): Promise<GTDContext[]> {
-    const cache = await this.loadCache();
-    return Array.from(cache.contexts.values());
+    await this.ensureInitialized();
+    return this.store.getAllContexts();
   }
 
   async getContext(contextId: ContextId): Promise<GTDContext | undefined> {
-    const cache = await this.loadCache();
-    return cache.contexts.get(contextId);
+    await this.ensureInitialized();
+    const contexts = await this.store.getAllContexts();
+    return contexts.find(c => c.id === contextId);
   }
 
   async createContext(id: ContextId, name: string, icon?: string): Promise<GTDContext> {
-    const context: GTDContext = { id, name, icon };
-    const entity: ContextEntity = {
-      type: 'context',
-      ...context,
-    };
-    await this.appendEntity(entity);
-    return context;
+    await this.ensureInitialized();
+    return this.store.createContext(id, name, icon);
   }
 
   // ============================================================================
@@ -310,8 +186,8 @@ export class GTDDatabase {
   // ============================================================================
 
   async getAllViews(): Promise<GTDView[]> {
-    const cache = await this.loadCache();
-    return Array.from(cache.views.values()).sort((a, b) => a.order - b.order);
+    await this.ensureInitialized();
+    return this.store.getAllViews();
   }
 
   // ============================================================================
@@ -322,7 +198,33 @@ export class GTDDatabase {
    * Get tasks map for hierarchy operations
    */
   async getTasksMap(): Promise<Map<TaskId, GTDTask>> {
-    const cache = await this.loadCache();
-    return new Map(cache.tasks);
+    await this.ensureInitialized();
+    const tasks = await this.store.getAllTasks();
+    return new Map(tasks.map(t => [t.id, t]));
+  }
+
+  /**
+   * Trigger a manual sync (if sync is configured)
+   */
+  async sync(): Promise<{ success: boolean; pulled: number; pushed: number; error?: string | undefined }> {
+    await this.ensureInitialized();
+    return this.store.sync();
+  }
+
+  /**
+   * Get current sync state
+   */
+  getSyncState(): { mode: string; status: string } {
+    return this.store.getSyncState();
+  }
+
+  // ============================================================================
+  // Private Helpers
+  // ============================================================================
+
+  private async ensureInitialized(): Promise<void> {
+    if (!this.initialized) {
+      await this.initialize();
+    }
   }
 }
