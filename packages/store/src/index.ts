@@ -39,7 +39,13 @@ export type {
   SyncStateCallback,
   ChangesCallback,
 } from './sync/index.js';
-export { NoOpSync, FileSync, type FileSyncOptions } from './sync/index.js';
+export { 
+  NoOpSync, 
+  FileSync, 
+  type FileSyncOptions,
+  WebSocketSync,
+  type WebSocketSyncOptions,
+} from './sync/index.js';
 
 // Re-export shared types for convenience
 export {

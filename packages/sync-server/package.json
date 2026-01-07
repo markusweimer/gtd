@@ -1,0 +1,30 @@
+{
+  "name": "@gtd/sync-server",
+  "version": "1.0.0",
+  "description": "WebSocket sync server for GTD applications",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.ts",
+    "test": "vitest",
+    "test:run": "vitest run"
+  },
+  "dependencies": {
+    "@gtd/shared": "file:../shared",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.13",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.2",
+    "vitest": "^4.0.16"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": ["gtd", "sync", "websocket", "crdt"],
+  "license": "MIT"
+}

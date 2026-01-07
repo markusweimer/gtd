@@ -10,8 +10,8 @@ import type { CRDTEntry } from '../crdt/index.js';
  * Sync state for UI feedback
  */
 export interface SyncState {
-  mode: 'none' | 'file' | 'server';
-  status: 'idle' | 'syncing' | 'error';
+  mode: 'none' | 'file' | 'server' | 'websocket';
+  status: 'idle' | 'syncing' | 'synced' | 'error';
   lastSync: number | null;
   error?: string | undefined;
 }
@@ -43,7 +43,7 @@ export interface ISyncProvider {
   /**
    * Sync mode identifier
    */
-  readonly mode: 'none' | 'file' | 'server';
+  readonly mode: 'none' | 'file' | 'server' | 'websocket';
 
   /**
    * Start the sync provider (begin watching, connect, etc.)

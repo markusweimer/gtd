@@ -14,3 +14,4 @@ export type {
 
 export { NoOpSync } from './NoOpSync.js';
 export { FileSync, type FileSyncOptions } from './FileSync.js';
+export { WebSocketSync, type WebSocketSyncOptions } from './WebSocketSync.js';
