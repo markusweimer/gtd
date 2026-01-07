@@ -29,13 +29,13 @@ Server starts at:
 
 ```bash
 # From repository root
-docker compose up --build
+docker compose -f docker/docker-compose.yml up --build
 ```
 
 Or build manually:
 
 ```bash
-docker build -t gtd-sync-server -f packages/sync-server/Dockerfile .
+docker build -t gtd-sync-server -f docker/Dockerfile.sync-server .
 docker run -p 8080:8080 gtd-sync-server
 ```
 
