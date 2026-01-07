@@ -2,6 +2,17 @@
 
 A cross-platform Getting Things Done (GTD) app built with React Native, TypeScript, and Expo. All data is stored in JSON Lines (JSONL) format for maximum portability, sync capability, and crash safety.
 
+## Development Approach
+
+The entire code, including the README.md files outside of this section, is AI generated. This is an experiment of mine to see how far I can get with AI tools. The code is specifically written in TypeScript because I have *no* prior experience in that language or ecosystem. It goes without saying that I do not recommend anyone to use this for any real scenario at this time.
+
+Tools used:
+
+- Claude Code
+- GitHub Copilot (various models)
+
+I switch tools when I run out of tokens on one. I switch models in Copilot for the same reason.
+
 ## Features
 
 - ✅ **JSON Lines Storage**: Append-only JSONL format for data safety
